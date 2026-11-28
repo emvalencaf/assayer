@@ -38,6 +38,10 @@ def lint(tmp_path):
         "# type: ignore[misc]  #",
         "# type: ignore[misc]  # noqa: E501",
         "# noqa: E501 the line is long",
+        "# type: ignore [misc]",
+        "# type: ignore[misc]  # fmt: skip",
+        "# type: ignore[misc]  # pragma: no cover",
+        "# pyright: ignore  # noqa: E501",
     ],
 )
 def test_coded_suppression_without_a_reason_fails_naming_file_and_line(lint, comment):
@@ -148,6 +152,12 @@ def test_short_blocks_script_metadata_and_strings_do_not_warn(lint, source):
     result = lint(source)
 
     assert result.stdout + result.stderr == ""
+
+
+def test_only_script_metadata_is_exempt_from_the_block_length(lint):
+    result = lint("# /// notes\n" + block(8) + "# ///\n")
+
+    assert "comment block of 10 lines" in result.stderr
 
 
 def test_an_unclosed_metadata_block_is_still_a_long_block(lint):

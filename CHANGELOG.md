@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Comment lint (`scripts/check_comments.py`, in the `pre-commit` hook and CI): a coded `noqa` or `type: ignore` needs a reason; comments addressed to agents and blocks of more than 6 comment lines are warned about. Ruff now rejects code-less suppressions (`PGH003`, `PGH004`). `CODE_STANDARDS.md` states when a comment belongs in an ADR.
+- Comment lint (`scripts/check_comments.py`, in the `pre-commit` hook and CI): a coded `noqa` or `type: ignore` needs a reason; comments that read like an instruction to agents, a workaround or a decision, and blocks of more than 6 comment lines are warned about. Ruff now rejects code-less suppressions (`PGH003`, `PGH004`). `CODE_STANDARDS.md` states when a comment belongs in an ADR.
 
 ### Changed
 - Only collaborators can open issues, comment or open pull requests; README and CONTRIBUTING say so.
