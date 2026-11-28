@@ -28,6 +28,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
       - name: Choose the branch and its commits
         id: refs
         run: uv run --no-project scripts/factory_prepare.py refs --number "$NUMBER"
@@ -57,6 +59,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
 
       - name: Check out the integration branch
         run: |
@@ -104,8 +108,6 @@ jobs:
       - name: Check and pack what may be published
         id: pack
         if: always() && steps.agent.outcome != 'skipped'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           uv run --no-project "$RUNNER_TEMP/factory/scripts/factory_check.py" pack \
             --branch "$BRANCH" --start "$START" --dev "$DEV" --out .factory/out \
@@ -160,6 +162,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
 
       - name: Fetch the package
         if: needs.agent.outputs.publish == 'true'
@@ -171,9 +175,22 @@ jobs:
       - name: Check the package again
         id: check
         if: needs.agent.outputs.publish == 'true'
+        env:
+          FINDINGS: ${{ runner.temp }}/second-findings.json
         run: |
           uv run --no-project scripts/factory_check.py unpack --branch "$BRANCH" \
-            --start "$START" --dev "$DEV" --package "$RUNNER_TEMP/package"
+            --start "$START" --dev "$DEV" --package "$RUNNER_TEMP/package" \
+            --findings "$FINDINGS"
+
+      # runs whether or not there is a finding, so that the log does not tell
+      - name: Record what the check found
+        if: always() && steps.check.outcome != 'skipped'
+        uses: ./.github/actions/save-transcript
+        with:
+          task: implement
+          execution-file: ${{ runner.temp }}/no-agent-in-this-job
+          deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
+          findings: ${{ runner.temp }}/second-findings.json
 
       - name: Push and open the pull request
         id: deliver
@@ -209,7 +226,8 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ steps.check.outputs.publish || needs.agent.outputs.publish }}
+          # agent text is posted only when this job's own check cleared it
+          PUBLISH: ${{ needs.agent.outputs.publish == 'true' && (steps.check.outputs.publish || 'false') || needs.agent.outputs.publish }}
           WHY: ${{ steps.check.outputs.why || needs.agent.outputs.why }}
           DELIVERED: ${{ steps.deliver.outcome }}
           PR: ${{ steps.deliver.outputs.pr }}

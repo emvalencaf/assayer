@@ -15,7 +15,6 @@ the publishing job, which fetches the package and examines it again.
 
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -54,13 +53,8 @@ def texts(folder):
 
 
 def secrets_in(sources):
-    values = {"GITHUB_TOKEN": os.environ.get("GITHUB_TOKEN", "")}
     # the place is redacted too, in case a file name is the secret
-    return [
-        [name, redact(where, values)[0]]
-        for where, text in sources
-        for name in redact(text, values)[1]
-    ]
+    return [[name, redact(where)[0]] for where, text in sources for name in redact(text)[1]]
 
 
 def changed(tree, head):
@@ -71,10 +65,12 @@ def changed(tree, head):
 
 
 def changed_by_the_run(head, start, dev):
-    """Protected files that are neither as the branch, development or their merge had them."""
+    """Protected files that are not as the branch had them or, once merged, as the merge does."""
+    if git("rev-list", dev, f"^{head}").strip():
+        return changed(start, head)
     # exit 1 means conflicts: the tree is still written
     merged = git("merge-tree", "--write-tree", start, dev, ok=(0, 1)).splitlines()[0]
-    return changed(start, head) & changed(dev, head) & changed(merged, head)
+    return changed(merged, head)
 
 
 def examine(args, head, out):
@@ -111,7 +107,9 @@ def unpack(args):
         git("fetch", "-q", str(bundle), f"refs/heads/{args.branch}")
     head = git("rev-parse", "--verify", f"{(args.package / 'head').read_text()}^{{commit}}")
     git("update-ref", f"refs/heads/{args.branch}", head.strip())
-    examine(args, head.strip(), args.package / "out")
+    found, _ = examine(args, head.strip(), args.package / "out")
+    if args.findings:
+        args.findings.write_text(json.dumps(found))
 
 
 def main():
@@ -123,9 +121,9 @@ def main():
         for name in ("--branch", "--start", "--dev"):
             command.add_argument(name, required=True)
         command.add_argument("--package", required=True, type=Path)
+        command.add_argument("--findings", required=action is pack, type=Path)
         if action is pack:
             command.add_argument("--out", required=True, type=Path)
-            command.add_argument("--findings", required=True, type=Path)
     args = parser.parse_args()
     args.action(args)
 

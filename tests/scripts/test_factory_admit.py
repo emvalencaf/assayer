@@ -102,3 +102,18 @@ def test_the_end_of_a_run_frees_the_spec_and_reports_a_failure(run, result, comm
     assert removed(TAKEN) in run.writes()
     assert len(run.comments(7)) == comments
     assert all("@owner" in body and "https://run" in body for body in run.comments(7))
+
+
+def test_a_failure_during_admission_does_not_leave_the_spec_taken(run):
+    run.data[HELD] = "error"
+
+    done = run(
+        "factory_admit",
+        "admit",
+        *("--repo", REPO, "--number", 7, "--owner", "owner", "--sender", "owner"),
+        *("--actor", "owner", "--triggering-actor", "owner"),
+        check=False,
+    )
+
+    assert done.returncode != 0
+    assert removed(TAKEN) in run.writes()

@@ -241,3 +241,16 @@ def test_no_alert_when_the_other_step_found_nothing(save, projects, runs, tmp_pa
 
     assert save("--findings", str(findings)).returncode == 0
     assert saved_files(runs) == ["review/2026-11-28-42-abc.jsonl"]
+
+
+def test_a_job_with_no_agent_records_findings_and_prints_nothing_apart(save, runs, tmp_path):
+    findings = tmp_path / "findings.json"
+    findings.write_text("[]")
+    quiet = save("--findings", str(findings))
+    findings.write_text(json.dumps([["private key format", "handoff.md"]]))
+
+    result = save("--findings", str(findings))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout + result.stderr == quiet.stdout + quiet.stderr
+    assert [name.split("/")[0] for name in saved_files(runs)] == ["alerts"]

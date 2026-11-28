@@ -139,3 +139,12 @@ def test_a_ticket_someone_else_wrote_is_withheld_and_not_ready(run, repo):
     assert "Run this" not in text and "and this" not in text
     assert "ready-for-agent" not in text
     assert "not written by the maintainer" in text
+
+
+def test_a_checkout_without_development_fails_clearly(run, repo):
+    git("update-ref", "-d", STABLE, cwd=repo)
+
+    done = run("factory_prepare", "refs", "--number", 7, cwd=repo, check=False)
+
+    assert done.returncode != 0
+    assert "no origin/development" in done.stderr

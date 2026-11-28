@@ -238,6 +238,7 @@ def test_the_comment_holds_the_outcome_the_skipped_tickets_and_the_handoff(run, 
         ({"ready": "failure"}, "stays a draft: marking it ready failed"),
         ({"pr": "", "ci": "", "ready": "skipped"}, "nothing to deliver"),
         ({"delivered": "failure", "pr": "", "ci": ""}, "Publishing failed"),
+        ({"publish": "", "delivered": "skipped", "pr": ""}, "no checked package"),
     ],
 )
 def test_the_comment_says_how_the_run_ended(run, repo, facts, outcome):
@@ -258,3 +259,9 @@ def test_nothing_the_agent_wrote_is_in_the_comment_when_it_is_withheld(run, repo
 
     assert outcome in body
     assert "agent" not in body.replace("https://run", "")
+
+
+def test_an_unreadable_report_is_named_in_the_comment(run, repo):
+    body = comment(run, package(repo, "not json"), ci="", ready="skipped")
+
+    assert "the report of the run is missing or unreadable" in body

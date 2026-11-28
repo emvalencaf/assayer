@@ -51,7 +51,9 @@ def read_report(package):
             "tickets": tickets,
         }
     except (ValueError, LookupError, TypeError, AttributeError):
-        return {"complete": False, "reason": "", "tickets": {}}
+        # the run still publishes, and the comment says why it is not complete
+        reason = "the report of the run is missing or unreadable"
+        return {"complete": False, "reason": reason, "tickets": {}}
 
 
 def assess(args):
@@ -199,7 +201,7 @@ def outcome(args, report):
             return "Nothing was published: the run changed `.github/` or `scripts/`."
         if args.publish:
             return "Nothing from this run was published."
-        return "The run left nothing to publish."
+        return "Nothing was published: the run left no checked package."
     if args.delivered != "success":
         return "Publishing failed. The work is in the artifact of the run."
     if not args.pr:

@@ -15,11 +15,15 @@ the maintainer wrote goes in, besides the handoffs the factory itself posted.
 
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 
 import factory_github as github
 from factory_github import BOT, HANDOFF
 from load_prompt import STABLE_REF, read_prompt
+
+# where a run starts and what it merges, whichever branch the prompts come from
+DEVELOPMENT = "refs/remotes/origin/development"
 
 
 def rev_parse(ref):
@@ -31,7 +35,9 @@ def rev_parse(ref):
 
 def refs(args):
     branch = github.branch_of(args.number)
-    dev = rev_parse(STABLE_REF)
+    dev = rev_parse(DEVELOPMENT)
+    if not dev:
+        sys.exit("factory_prepare: no origin/development in this checkout")
     start = rev_parse(f"refs/remotes/origin/{branch}") or dev
     github.write_outputs(branch=branch, start=start, dev=dev)
 
@@ -98,7 +104,7 @@ def inputs(args):
     for ticket in tickets:
         (folder / "tickets" / f"{ticket['number']}.md").write_text(ticket_text(args, ticket))
 
-    skill = "factory-implement-spec" if tickets else "factory-implement"
+    skill = github.skill_of(tickets)
     (args.out / "skill.md").write_text(read_prompt(STABLE_REF, f".agents/skills/{skill}/SKILL.md"))
 
 

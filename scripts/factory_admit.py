@@ -54,21 +54,25 @@ def admit(args):
         return
 
     github.add_label(args.repo, args.number, TAKEN)
-    # counted after adding the label, so that two admissions at once cannot both miss it
-    held = github.pages(
-        f"repos/{args.repo}/issues?labels={TAKEN.replace(':', '%3A')}&state=all&per_page=100"
-    )
-    others = [found["number"] for found in held if found["number"] != args.number]
-    if len(others) >= PLACES:
+    try:
+        # counted after adding the label, so that two admissions at once cannot both miss it
+        held = github.pages(
+            f"repos/{args.repo}/issues?labels={TAKEN.replace(':', '%3A')}&state=all&per_page=100"
+        )
+        others = [found["number"] for found in held if found["number"] != args.number]
+        if len(others) >= PLACES:
+            github.remove_label(args.repo, args.number, TAKEN)
+            refuse(args, "one run is going and one waiting already; apply the label again later")
+            return
+        github.remove_label(args.repo, args.number, IMPLEMENT)
+    except SystemExit:
+        # not admitted, so no later job would free the spec
         github.remove_label(args.repo, args.number, TAKEN)
-        refuse(args, "one run is going and one waiting already; apply the label again later")
-        return
-
-    github.remove_label(args.repo, args.number, IMPLEMENT)
+        raise
     github.write_outputs(admitted="true")
-    skill = "factory-implement-spec" if github.sub_issues(args.repo, args.number) else None
-    why = "the spec has sub-issues" if skill else "the spec has no sub-issues"
-    start = f"The factory took this spec. It runs `{skill or 'factory-implement'}`, since {why}."
+    tickets = github.sub_issues(args.repo, args.number)
+    why = "the spec has sub-issues" if tickets else "the spec has no sub-issues"
+    start = f"The factory took this spec. It runs `{github.skill_of(tickets)}`, since {why}."
     if others:
         start += f" It waits for the run of #{others[0]} to end."
     github.comment(args.repo, args.number, start)

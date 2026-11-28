@@ -48,8 +48,8 @@ also as they appear inside JSON. No step gets a secret in order to detect it.
   metadata, and the agent's execution file and answer. It compares the deploy key and the
   job's `GITHUB_TOKEN` by value. The subscription token is found by its format only, since
   no step but the agent's receives it. It runs when the agent step failed or was cancelled.
-- **Publishing step:** the implement task also examines what it is about to publish, and
-  publishes nothing on a finding (see "Implement"). The finding joins the alert of the run.
+- **Publishing:** the implement task also examines what it is about to publish, and
+  publishes nothing on a finding (see "Implement"). The finding goes to the alert.
 - **On a finding:** what is pushed holds `[REDACTED: <name or format>]` in place of the
   value. The same push adds `alerts/<date>-<run_id>-<task>-<hash>.md`, naming the task,
   the run, what was found and in which file, never the value.
@@ -177,10 +177,12 @@ starts nothing until the launcher is there and the `FACTORY_TOKEN` secret exists
 - **Agent limits:** a shell, writes, subagents and an open network (restricting it: #89).
   Sonnet, subagents included; 2 hours for the agent, 150 minutes for its job.
 - **Before publishing:** the secret detector examines every commit to be pushed and every
-  text, in the agent job and again in the publishing one. Nothing is published on a
+  text, in the agent job and again in the publishing one, which alone decides whether the
+  agent's text is posted. Nothing is published on a
   finding, and the comment does not say why. Nothing is published either when the run
   changed `.github/` or `scripts/`; what the branch already held and what comes from
-  `development` do not count.
+  `development` do not count, but undoing it does. A conflict in these folders is
+  therefore the maintainer's to resolve on the branch.
 - **Writes:** the branch; a draft pull request into `development` (a ready one returns to
   draft before a push); a comment on the spec that mentions the maintainer with the
   outcome, the tickets left and why, and the handoff. A failed or timed-out run still
@@ -190,6 +192,10 @@ starts nothing until the launcher is there and the `FACTORY_TOKEN` secret exists
 - **On merge:** the factory closes the delivered tickets, and the spec once no ticket is
   left. `Closes` does not, because `development` is not the default branch.
 - **Transcripts:** saved under `implement/`, from a restored checkout.
+- **Limits:** the agent has a shell on its runner, so it could reach the deploy key of
+  `assayer-runs` used later in that job; the maintainer's token is never there. No job of
+  this task uses the `uv` cache, but a hostile agent could still write cache entries that
+  other workflows of the default branch restore. Both wait for the hardening of #89.
 - **Triggers next:** CI and the review task.
 - **Human re-enters:** the review findings (acting on them: #92) and merging. Tickets done
   by hand go on the same branch, and the maintainer closes them.

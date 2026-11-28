@@ -129,3 +129,30 @@ def test_no_event_text_is_pasted_into_a_script():
         for job in jobs(name).values():
             for step in job.get("steps", []):
                 assert "${{" not in step.get("run", "")
+
+
+def test_agent_text_is_only_posted_when_the_second_check_cleared_it():
+    assert named("publish", "Comment on the spec")["env"]["PUBLISH"] == (
+        "${{ needs.agent.outputs.publish == 'true' && (steps.check.outputs.publish || 'false')"
+        " || needs.agent.outputs.publish }}"
+    )
+
+
+def test_the_second_check_can_raise_the_alert():
+    recorded = named("publish", "Record what the check found")
+
+    assert recorded["if"] == "always() && steps.check.outcome != 'skipped'"
+    assert recorded["with"]["findings"] == named("publish", "check")["env"]["FINDINGS"]
+
+
+def test_no_job_shares_a_cache_with_the_agent():
+    setups = [
+        step
+        for name in FILES
+        for job in jobs(name).values()
+        for step in job.get("steps", [])
+        if step.get("uses", "").startswith("astral-sh/setup-uv@")
+    ]
+
+    assert setups
+    assert all(step["with"] == {"enable-cache": False} for step in setups)

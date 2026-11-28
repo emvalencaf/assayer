@@ -31,7 +31,7 @@ def sha(repo, ref):
     return git("rev-parse", ref, cwd=repo)
 
 
-def pack(run, repo, start, dev, env=None):
+def pack(run, repo, start, dev):
     package = repo.parent / "package"
     run(
         "factory_check",
@@ -40,7 +40,6 @@ def pack(run, repo, start, dev, env=None):
         *("--out", ".factory/out", "--package", package),
         *("--findings", repo.parent / "findings.json"),
         cwd=repo,
-        env=env,
     )
     return run.outputs(), package
 
@@ -103,14 +102,14 @@ def test_a_secret_that_a_later_commit_removes_is_still_found(run, repo):
     assert pack(run, repo, base, base)[0]["publish"] == "false"
 
 
-def test_a_secret_in_a_text_or_held_by_the_step_is_found(run, repo):
+def test_a_secret_in_a_text_is_found(run, repo):
     base = sha(repo, "HEAD")
-    out(repo, "pr-body.md", "the value is hunter2-hunter2-hunter2\n")
+    out(repo, "pr-body.md", f"the value is {TOKEN}\n")
 
-    outputs, _ = pack(run, repo, base, base, env={"GITHUB_TOKEN": "hunter2-hunter2-hunter2"})
+    outputs, _ = pack(run, repo, base, base)
 
     assert outputs["publish"] == "false"
-    assert found(repo) == [["GITHUB_TOKEN value", "pr-body.md"]]
+    assert found(repo) == [["GitHub token format", "pr-body.md"]]
 
 
 def test_a_linked_text_is_not_read(run, repo):
@@ -178,3 +177,43 @@ def test_what_was_packed_is_examined_again_where_it_is_published(run, repo, tmp_
 
     assert run.outputs()["publish"] == ("false" if secret else "true")
     assert sha(elsewhere, BRANCH) == head
+
+
+def behind_development(repo):
+    """The branch with one commit, and a development that added a script and changed one."""
+    start = commit(repo, {"work": "one\n"})
+    git("switch", "-q", "development", cwd=repo)
+    dev = commit(repo, {"scripts/tool": "newer\n", "scripts/added": "new\n"})
+    git("switch", "-q", BRANCH, cwd=repo)
+    git("merge", "-q", "--no-edit", "development", cwd=repo)
+    return start, dev
+
+
+@pytest.mark.parametrize("path, content", [("scripts/added", None), ("scripts/tool", "one\n")])
+def test_undoing_what_development_brought_is_a_change_of_the_run(run, repo, path, content):
+    start, dev = behind_development(repo)
+    if content is None:
+        (repo / path).unlink()
+        commit(repo, {})
+    else:
+        commit(repo, {path: content})
+
+    assert pack(run, repo, start, dev)[0] == {"publish": "false", "why": "protected"}
+
+
+def test_the_second_check_hands_its_findings_to_the_alert(run, repo, tmp_path):
+    base = sha(repo, "HEAD")
+    commit(repo, {"work": "done\n"})
+    _, package = pack(run, repo, base, base)
+    (package / "out" / "handoff.md").write_text(TOKEN)
+    findings = tmp_path / "second.json"
+
+    run(
+        "factory_check",
+        "unpack",
+        *("--branch", BRANCH, "--start", base, "--dev", base, "--package", package),
+        *("--findings", findings),
+        cwd=repo,
+    )
+
+    assert json.loads(findings.read_text()) == [["GitHub token format", "handoff.md"]]

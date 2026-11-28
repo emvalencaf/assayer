@@ -154,10 +154,12 @@ def main():
     findings = examine_execution_file(args.execution_file, values) + read_findings(args.findings)
     ran = args.execution_file and Path(args.execution_file).is_file()
     missing = f"save_transcripts: the agent ran and left no transcript in {args.projects}"
+    # also what a job with no agent prints when it has findings to record
+    idle = "save_transcripts: the agent did not run, nothing to save"
     if not sessions and not findings:
         if ran:
             sys.exit(missing)
-        print("save_transcripts: the agent did not run, nothing to save")
+        print(idle)
         return
 
     with tempfile.TemporaryDirectory() as temporary:
@@ -181,9 +183,9 @@ def main():
             message = f"save_transcripts: saved {len(sessions)} session(s)"
         else:
             message = "save_transcripts: already saved"
-    if not sessions:
+    if not sessions and ran:
         sys.exit(missing)
-    print(message)
+    print(message if sessions else idle)
 
 
 if __name__ == "__main__":

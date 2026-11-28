@@ -29,6 +29,10 @@ def branch_of(number):
     return f"feat/factory-spec-{number}"
 
 
+def skill_of(tickets):
+    return "factory-implement-spec" if tickets else "factory-implement"
+
+
 def api(path, *flags):
     """The response of ``gh api``; fails the step when the call does."""
     done = subprocess.run(["gh", "api", path, *flags], capture_output=True, text=True)
