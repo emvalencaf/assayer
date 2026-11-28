@@ -1,7 +1,7 @@
 name: Implement session
 
 # The agent and the publication of what it did, in separate jobs. Why, and why the agent
-# keeps a shell: docs/adr/0003-factory-agent-and-publication-in-separate-jobs.md
+# keeps a shell: docs/adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md
 on:
   workflow_call:
 

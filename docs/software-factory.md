@@ -175,7 +175,7 @@ starts nothing until the launcher is there and the `FACTORY_TOKEN` secret exists
   push, open the pull request and mark it draft or ready, in another job on a clean
   runner. Comments and labels use the job's `GITHUB_TOKEN`. The launcher passes every
   secret on (`secrets: inherit`), so that a new one does not change it. Why two jobs and an
-  open shell: [ADR 0003](adr/0003-factory-agent-and-publication-in-separate-jobs.md).
+  open shell: [ADR 0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md).
 - **Agent limits:** a shell, writes, subagents and an open network (restricting it: #89).
   Sonnet, subagents included; 2 hours for the agent, 150 minutes for its job.
 - **Before publishing:** the secret detector examines every commit to be pushed and every
