@@ -173,3 +173,22 @@ def test_an_empty_diff_stops_the_run(repo, prepare):
 
     assert result.returncode == 1
     assert "empty diff" in result.stderr
+
+
+@pytest.mark.parametrize("reference", ["https://github.com/o/r/issues/7", "o/r#7"])
+def test_an_issue_of_this_repository_can_be_cited_in_full(repo, prepare, reference):
+    issues = {"repos/o/r/issues/7": issue(7, "Do the thing"), "repos/o/r/issues/7/comments": []}
+
+    result, out = prepare(repo(), issues, body=f"Implements {reference}.")
+
+    assert result.returncode == 0, result.stderr
+    assert "# Issue #7" in (out / "spec.md").read_text()
+
+
+def test_an_issue_of_another_repository_is_not_the_spec(repo, prepare):
+    issues = {"repos/o/r/issues/7": "error"}
+
+    result, out = prepare(repo(), issues, body="https://github.com/x/y/issues/7 and x/y#7")
+
+    assert result.returncode == 0, result.stderr
+    assert not (out / "spec.md").exists()

@@ -25,7 +25,8 @@ from pathlib import Path
 
 KEY_VARIABLE = "ASSAYER_RUNS_DEPLOY_KEY"
 PUSH_ATTEMPTS = 5
-IDENTITY = ("assayer agent runs", "agent-runs@invalid")
+AUTHOR_NAME = "assayer agent runs"
+AUTHOR_EMAIL = "agent-runs@invalid"
 
 
 def find_sessions(projects):
@@ -119,7 +120,7 @@ def main():
             print("save_transcripts: already saved")
             return
         for role in ("AUTHOR", "COMMITTER"):
-            env |= {f"GIT_{role}_NAME": IDENTITY[0], f"GIT_{role}_EMAIL": IDENTITY[1]}
+            env |= {f"GIT_{role}_NAME": AUTHOR_NAME, f"GIT_{role}_EMAIL": AUTHOR_EMAIL}
         git("commit", "-q", "-m", f"{args.task}: run {args.run_id}", cwd=clone, env=env)
         push(clone, env)
     print(f"save_transcripts: saved {len(sessions)} session(s)")

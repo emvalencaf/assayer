@@ -17,11 +17,11 @@ from pathlib import Path
 GITHUB_LIMIT = 65_536
 CUT = "\n\n_The review was cut here to fit a GitHub comment; the transcript has all of it._\n"
 NO_SPEC = (
-    "## Spec\n\nNo issue is cited in this pull request or its commits, "
+    "## Spec\n\nNo issue by a maintainer is cited in this pull request or its commits, "
     "so only the Standards axis ran."
 )
 CREDENTIALS = re.compile(
-    r"sk-ant-[A-Za-z0-9_-]{20,}|gh[a-z]_[A-Za-z0-9]{30,}|BEGIN [A-Z ]*PRIVATE KEY"
+    r"sk-ant-[A-Za-z0-9_-]{20,}|gh[a-z]_[A-Za-z0-9_.-]{30,}|BEGIN [A-Z ]*PRIVATE KEY"
 )
 
 

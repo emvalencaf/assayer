@@ -69,16 +69,17 @@ The vendored `retro` skill is not edited.
 - **Trigger:** the maintainer opens, updates, reopens or marks ready a PR into
   `development`; later, also the documentation task's PR. Drafts are skipped.
 - **Does:** runs `code-review`, including the comment criterion, against the PR base.
-  The spec is every issue cited in the PR or its commits, written by the owner or a
-  collaborator; with none, only the Standards axis runs.
+  The spec is every issue of this repository cited in the PR or its commits and written
+  by the owner or a collaborator; with none, only the Standards axis runs.
 - **Writes:** one PR comment per run, naming the reviewed commit. No inline comments.
 - **Agent limits:** reads files and starts subagents; no shell, no writes, no network.
   Plain steps prepare the diff and the spec, and post the answer. An answer that looks
   like it holds a credential is not posted.
 - **Model and time:** Sonnet, subagents included; 15 minutes for the agent, 20 for the job.
 - **Which version of the repository:** the PR's own, except `.claude/`, `CLAUDE.md` and
-  `AGENTS.md`, which the action takes from the base branch. The skill text in `.agents/`
-  and the standards come from the PR.
+  `AGENTS.md`, which the action takes from the base branch; the agent reviews against the
+  PR's copies of the last two, which the action keeps in `.claude-pr/`. The skill text in
+  `.agents/` and the other standards come from the PR.
 - **Triggers next:** nothing.
 - **Human re-enters:** before merging.
 - **No duplicate work:** a new push cancels the run in progress for the same PR.

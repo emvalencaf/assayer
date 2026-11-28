@@ -41,8 +41,15 @@ def api(path, *flags):
     return done.stdout
 
 
-def cited_numbers(*texts):
-    found = (int(n) for text in texts for n in REFERENCE.findall(HTML_COMMENT.sub("", text)))
+def cited_numbers(repo, *texts):
+    """Issue numbers of this repository cited as #N, owner/name#N or the issue's URL."""
+    full = re.compile(
+        rf"(?:https://github\.com/{re.escape(repo)}/issues/|(?<![\w/-]){re.escape(repo)}#)"
+    )
+    found = []
+    for text in texts:
+        text = full.sub(" #", HTML_COMMENT.sub("", text))
+        found += (int(number) for number in REFERENCE.findall(text))
     return list(dict.fromkeys(found))
 
 
@@ -79,6 +86,7 @@ def main():
     (args.out / "commits.txt").write_text(run("git", "log", "--format=%h %s%n%n%b", span))
 
     numbers = cited_numbers(
+        args.repo,
         os.environ.get("PR_TITLE", ""),
         os.environ.get("PR_BODY", ""),
         run("git", "log", "--no-merges", "--format=%B", span),

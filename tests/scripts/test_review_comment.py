@@ -55,7 +55,7 @@ def test_without_a_spec_the_comment_says_only_standards_ran(compose):
     done, out = compose("## Standards\n\nNo findings.", spec=False)
 
     assert done.returncode == 0, done.stderr
-    assert "No issue is cited" in out.read_text()
+    assert "No issue by a maintainer is cited" in out.read_text()
     assert "## Spec" in out.read_text()
 
 
@@ -75,9 +75,10 @@ def test_an_answer_without_the_expected_sections_is_refused(compose, answer, spe
     [
         "sk-ant-oat01-" + "A" * 40,
         "ghs_" + "A" * 36,
+        "ghs_123456_" + "eyJhbGci." + "A" * 30 + "." + "B" * 20,
         "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
     ],
-    ids=["subscription-token", "github-token", "private-key"],
+    ids=["subscription-token", "github-token", "github-app-token", "private-key"],
 )
 def test_an_answer_that_looks_like_it_holds_a_credential_is_refused(compose, secret):
     done, out = compose(f"{BOTH}\n\n{secret}")
