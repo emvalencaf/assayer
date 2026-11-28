@@ -31,3 +31,6 @@ graphify-out/
 # Python
 .coverage
 *.egg-info/
+
+# Software factory run files
+.factory/

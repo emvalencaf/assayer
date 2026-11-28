@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Skills and prompt of the software factory's implement task (#93): `factory-implement-spec` (spec with tickets), `factory-implement` (one shot) and `.github/prompts/implement.md`, which holds the rules of an unattended run and the files the workflow hands the agent and gets back (`.factory/`, now git-ignored). The workflow is not built yet.
 - Labels that hand a spec to the software factory: `spec`, `ai-sdlc:implement` and `ai-sdlc:in-progress`, with their rules in `docs/software-factory.md` (#87). `/to-spec` now also applies `spec`, and agents are told never to apply or remove `ai-sdlc:*` labels. The workflow that acts on them is not built yet; `triage` stays manual.
 - Secret leak alert (#77): what an agent run reads or produces is examined for credential formats and for the values the saving step holds. Findings are redacted before the transcript is saved, and the private `assayer-runs` repository opens an issue for the maintainer. A review answer with a credential is no longer posted and no longer fails the job.
 - Comment lint (`scripts/check_comments.py`, in the `pre-commit` hook and CI): a coded `noqa` or `type: ignore` needs a reason; comments that read like an instruction to agents, a workaround or a decision, and blocks of more than 6 comment lines are warned about. Ruff now rejects code-less suppressions (`PGH003`, `PGH004`). `CODE_STANDARDS.md` states when a comment belongs in an ADR.
