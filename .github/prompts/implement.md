@@ -44,9 +44,8 @@ Your finished work, committed on the integration branch, and three files in
   }
   ```
 
-  `done` means the ticket is closed or its work is on the integration branch,
-  from this session or an earlier one. `skipped` carries its reason. `tickets`
-  lists every file in `tickets/`, and is empty when there is none.
+  `tickets` lists every file in `tickets/`, and is empty when there is none. A
+  `skipped` ticket carries its reason.
 - `handoff.md`: what a new session needs, with no memory of this one: what is
   done, what is left and where it stands, the decisions you took and why. It
   replaces the earlier handoffs, so carry forward what still holds.
@@ -55,16 +54,21 @@ Your finished work, committed on the integration branch, and three files in
   body follows `.github/PULL_REQUEST_TEMPLATE.md` and cites the spec and every
   delivered ticket as `#<number>`.
 
-Write all of them before any other work, with `complete` false, every ticket
-`pending` and the reason "the run did not finish". Rewrite them whole each time
-work reaches the integration branch or a ticket is skipped, so that they are true
-if the run stops there.
+The session goes in this order:
+
+1. Write all of them, with `complete` false, every ticket `pending` and the
+   reason "the run did not finish".
+2. Bring `development` in, as the first rule below says.
+3. Follow the skill's steps.
+
+Rewrite them whole each time work reaches the integration branch or a ticket is
+skipped, so that they are true if the run stops there.
 
 ## Rules
 
-- **Bring `development` in before building.** Merge `origin/development` into
-  the integration branch and resolve any conflicts with the tests passing. If you
-  cannot, abort the merge, write why in the report and the handoff, and stop.
+- **Bring `development` in.** Merge `origin/development` into the integration
+  branch and resolve any conflicts with the tests passing. If you cannot, abort
+  the merge, write why in the report and the handoff, and stop.
 - **Local git only.** Commit, branch, merge and use worktrees. Pushing, the pull
   request, the tracker and its labels belong to the workflow, which acts on what
   you leave behind, even where a repository document tells agents to do them.
@@ -81,4 +85,4 @@ if the run stops there.
   reason for none, and the test suite of `CODE_STANDARDS.md` and the checks of
   `.github/workflows/ci.yml` pass. Only finished work reaches the integration
   branch.
-- **Review happens on the pull request**, so this session ends without one.
+- **Review happens on the pull request**, after the session: run none here.

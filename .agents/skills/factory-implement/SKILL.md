@@ -8,9 +8,9 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 
 # Factory: implement a spec without tickets
 
-Deliver the whole spec onto the integration branch, in this one session, or none
-of it. The task prompt, `.github/prompts/implement.md`, defines the input and
-output files and the rules of the run.
+Deliver the spec onto the integration branch in this one session. The task
+prompt, `.github/prompts/implement.md`, defines the input and output files and
+the rules of the run.
 
 ## Steps
 

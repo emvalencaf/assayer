@@ -19,10 +19,11 @@ The tickets are a **task graph** with blocking edges, not a list of steps. Its
 
 | Ticket | Status | Effect on the tickets it blocks |
 | --- | --- | --- |
-| labelled `wontfix` | `wontfix` | none: it is not pending |
+| labelled `wontfix` | `wontfix` | unblocks them |
 | closed, or the handoff says it is done and its commits are on the branch | `done` | unblocks them |
 | open without the `ready-for-agent` label | `skipped` | skipped too |
 | blocked by an open issue that is not a ticket of this spec | `skipped` | skipped too |
+| needs work that the rules of the run leave out | `skipped` | skipped too |
 | any other | `pending` until built | blocked until it is `done` |
 
 The first row that matches a ticket applies.
@@ -47,12 +48,14 @@ The first row that matches a ticket applies.
      the ticket is finished.
 
 4. Merge each finished ticket into the integration branch with a **merger
-   subagent**, one merge at a time. A ticket that is not finished, or whose merge
-   leaves the branch failing, stays off it: mark it `skipped` with the reason, and
-   skip the tickets it blocks.
+   subagent**, one merge at a time. It resolves the conflicts and checks the
+   merged branch against the prompt's definition of finished; if that fails, it
+   resets the branch to the commit before the merge. A merged ticket is `done`.
+   One that is unfinished or was reset is `skipped` with the reason, and so are
+   the tickets it blocks. Rewrite the files in `.factory/out/` after each ticket,
+   before the next merge.
 
-5. Update the files in `.factory/out/`, then repeat from step 3 while the
-   frontier has tickets.
+5. Repeat from step 3 while the frontier has tickets.
 
 6. Remove the subagents' worktrees. Done when no ticket is `pending`, and
    `complete` is true only if every ticket is `done` or `wontfix`.
