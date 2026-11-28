@@ -1,7 +1,7 @@
 # Software factory
 
-Design agreed on 2026-11-28. Implemented so far: the repository access settings and the
-protection of `master` and `development`.
+Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
+protection of `master` and `development`, and the comment lint.
 
 ## Services
 
@@ -44,7 +44,7 @@ Runners are disposable, so every agent run saves its transcript to the private r
 
 | Layer | When | Finds | Result |
 | --- | --- | --- | --- |
-| Script (like `scripts/check_unicode.py`) | pre-commit and CI | `noqa` or `type: ignore` without a rule code or a reason | blocks |
+| `scripts/check_comments.py`; ruff `PGH003`, `PGH004` | pre-commit and CI | `noqa` or `type: ignore` without a rule code or a reason | blocks |
 | Same script | pre-commit and CI | comments addressed to agents, long comment blocks | warns |
 | Review task | PR | comments that work around an instruction, or record a decision that belongs in an ADR | review comment |
 | Retro task | after a release | recurring patterns, to turn into a new rule | issue |
@@ -100,8 +100,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 
 1. Done: `master` and `development` protected by `scripts/protect-master.sh` (PRs only, CI checks required, 0
    required approvals, since a solo maintainer cannot approve their own PR).
-2. Comment lint. One existing violation: `assayer/runner/compare.py:79`
-   (`type: ignore[misc]` with no reason).
+2. Done: comment lint.
 3. Review task.
 4. Documentation task; remove the pre-commit wiki update only after its first good run.
 5. Retro task.

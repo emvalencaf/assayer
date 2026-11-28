@@ -76,7 +76,11 @@ def _mean_usage_per_case(
         per_case[trajectory.case_id].append(trajectory.total_usage(experiment.pricing))
 
     def mean(value: Callable[[TokenUsage], float | None]) -> float | None:
-        return fmean(fmean(value(u) for u in usages) for usages in per_case.values())  # type: ignore[misc]
+        means = (
+            fmean(value(u) for u in usages)  # type: ignore[misc]  # cost is read only when priced
+            for usages in per_case.values()
+        )
+        return fmean(means)
 
     cost = mean(lambda u: u.cost_usd) if experiment.pricing is not None else None
     return mean(lambda u: u.input_tokens), mean(lambda u: u.output_tokens), cost
