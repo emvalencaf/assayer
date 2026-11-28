@@ -55,7 +55,7 @@ def line(text):
 def save(tmp_path, runs):
     """Run the saving script over a session whose files hold the given texts."""
 
-    def run(main="hello", subagent="hello", meta="hello", answer=None, session=True, remote=None):
+    def run(main="hello", subagent="hello", meta="hello", answer=None, session=True, raw=None):
         projects = tmp_path / "projects"
         project = projects / "-home-runner-work-assayer"
         if session:
@@ -68,12 +68,14 @@ def save(tmp_path, runs):
         if answer is not None:
             result = {"type": "result", "subtype": "success", "result": answer}
             execution.write_text(json.dumps([result]))
+        if raw is not None:
+            execution.write_text(raw)
         return subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
                 *("--task", "review", "--run-id", "42", "--date", "2026-11-28"),
-                *("--projects", str(projects), "--remote", str(remote or runs)),
+                *("--projects", str(projects), "--remote", str(runs)),
                 *("--execution-file", str(execution), "--run-url", RUN_URL),
                 *("--known-hosts", str(tmp_path / "known_hosts")),
             ],
@@ -135,6 +137,21 @@ def test_a_secret_in_the_answer_is_recorded(save, runs, name):
     assert result.returncode == 0, result.stderr
     (alert,) = alerts(runs)
     assert f"- {name} in `the agent's answer`" in alert
+    assert_absent(secret, alert + result.stdout + result.stderr)
+
+
+@pytest.mark.parametrize("name", SECRETS)
+def test_a_secret_in_an_execution_file_cut_short_is_recorded(save, runs, name):
+    secret = SECRETS[name]
+    # what a cancelled run may leave: not valid JSON, so there is no answer to decode
+    cut = json.dumps([{"type": "assistant", "content": f"read {secret}"}])[:-3]
+
+    result = save(raw=cut)
+
+    assert result.returncode == 0, result.stderr
+    (alert,) = alerts(runs)
+    assert f"- {name} in `the execution file`" in alert
+    assert "answer" not in alert
     assert_absent(secret, alert + result.stdout + result.stderr)
 
 
@@ -226,21 +243,19 @@ OTHER_BEGIN = f"{DASHES}BEGIN RSA " + f"PRIVATE KEY{DASHES}"
 
 
 @pytest.mark.parametrize(
-    "read",
+    "read, left",
     [
-        f"1:{OTHER_BEGIN}\n2:{OTHER_BODY}\n",
-        f"{OTHER_BEGIN}\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0F\n\n{OTHER_BODY}",
+        (f"1:{OTHER_BEGIN}\n2:{OTHER_BODY}\n", "1:"),
+        (f"{OTHER_BEGIN}\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0F\n\n{OTHER_BODY}", ""),
     ],
     ids=["grep-prefixes", "encrypted"],
 )
-def test_a_cut_key_that_is_not_ours_leaves_no_body_behind(save, runs, read):
+def test_a_cut_key_that_is_not_ours_leaves_no_body_behind(save, runs, read, left):
     result = save(main=read)
 
     assert result.returncode == 0, result.stderr
     saved = pushed(runs)[PLACES["main transcript"]]
-    assert json.loads(saved)["content"] == "[REDACTED: private key format]" or (
-        json.loads(saved)["content"] == "1:[REDACTED: private key format]"
-    )
+    assert json.loads(saved)["content"] == f"{left}[REDACTED: private key format]"
 
 
 def test_a_fine_grained_github_token_is_redacted(save, runs):
