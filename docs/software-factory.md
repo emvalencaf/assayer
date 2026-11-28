@@ -37,6 +37,22 @@ Runners are disposable, so every agent run saves its transcript to the private r
 - `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
   public repository are public.
 
+## Prompts
+
+Each agent task's prompt is a file, `.github/prompts/<task>.md`, not text inside its
+workflow. `scripts/load_prompt.py` reads it from the stable branch and passes it to the
+action as a step output; the workflow adds the line that changes on each run. Model, tools
+and permissions stay in the workflow.
+
+- The stable branch is `development` until the factory is promoted to `master`, and
+  `master` from then on: change `STABLE_REF` in the script, then this section and
+  `CONTRIBUTING.md`, which name the branch.
+- The pull request's copy is never used, so a prompt change takes effect once merged into
+  the stable branch. A missing or empty file there fails the run before the agent starts.
+- This keeps the prompt stable; it is not a protection. The workflow and the script still
+  come from the pull request.
+- A pull request that changes only a prompt gets no review until the prompt review exists.
+
 ## Public repository rules
 
 - Pull requests: collaborators only (`pull_request_creation_policy`), permanent.
@@ -86,7 +102,8 @@ The vendored `retro` skill is not edited.
 - **Which version of the repository:** the PR's own, except `.claude/`, `CLAUDE.md` and
   `AGENTS.md`, which the action takes from the base branch; the agent reviews against the
   PR's copies of the last two, which the action keeps in `.claude-pr/`. The skill text in
-  `.agents/` and the other standards come from the PR.
+  `.agents/` and the other standards come from the PR. The prompt comes from the stable
+  branch (see "Prompts").
 - **Triggers next:** nothing.
 - **Human re-enters:** before merging.
 - **No duplicate work:** one review each time a PR becomes ready. For another one, the
