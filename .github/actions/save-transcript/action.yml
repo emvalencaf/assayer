@@ -1,0 +1,35 @@
+name: Save agent transcript
+description: >-
+  Push the transcripts of this run to emvalencaf/assayer-runs. Run it after the agent
+  step with always(). Needs uv and a checkout of this repository.
+
+inputs:
+  task:
+    description: Folder of the task in assayer-runs, such as review
+    required: true
+  deploy-key:
+    description: Private half of the deploy key of assayer-runs
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Push to assayer-runs
+      shell: bash
+      env:
+        ASSAYER_RUNS_DEPLOY_KEY: ${{ inputs.deploy-key }}
+        TASK: ${{ inputs.task }}
+        RUN_ID: ${{ github.run_id }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        # GitHub's host keys, over HTTPS, so that ssh never trusts on first use
+        curl --fail --silent --show-error --header "Authorization: Bearer $GITHUB_TOKEN" \
+          https://api.github.com/meta |
+          jq -r '.ssh_keys[] | "github.com \(.)"' > "$RUNNER_TEMP/known_hosts"
+        uv run --no-project scripts/save_transcripts.py \
+          --task "$TASK" \
+          --run-id "$RUN_ID" \
+          --remote git@github.com:emvalencaf/assayer-runs.git \
+          --known-hosts "$RUNNER_TEMP/known_hosts" \
+          --execution-file "$RUNNER_TEMP/claude-execution-output.json"

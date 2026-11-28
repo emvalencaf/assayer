@@ -129,6 +129,11 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
   (`scripts/require_draft_pr.py`, registered in `.claude/settings.json`) denies a
   non-draft `gh pr create`; it does not cover `gh api`, the web UI or a command nested in
   `bash -c` or `eval`, and does nothing in CI.
+- A ready PR from the maintainer into `development` gets an automated review comment
+  (`.github/workflows/review.yml`) on open and on every push. It is informative, not a
+  required check. Cite the issue the PR implements: it is the spec the review uses. Agent
+  limits and transcripts are described in
+  [docs/software-factory.md](docs/software-factory.md).
 - Title follows the commit title format; description explains why and what.
 - Follow [CODE_STANDARDS.md](CODE_STANDARDS.md).
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`.
