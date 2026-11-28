@@ -123,6 +123,12 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 ## Pull requests
 
 - Target `development` (or `master` only when releasing from `development`).
+- Agents open pull requests as draft (`gh pr create --draft`) and run `gh pr ready` once
+  the work is complete (for a spec: all tickets merged and the review findings fixed),
+  because marking it ready is what starts the automated review. A Claude Code hook
+  (`scripts/require_draft_pr.py`, registered in `.claude/settings.json`) denies a
+  non-draft `gh pr create`; it does not cover `gh api`, the web UI or a command nested in
+  `bash -c` or `eval`, and does nothing in CI.
 - Title follows the commit title format; description explains why and what.
 - Follow [CODE_STANDARDS.md](CODE_STANDARDS.md).
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`.

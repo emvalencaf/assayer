@@ -2,5 +2,18 @@
   "statusLine": {
     "type": "command",
     "command": "bash -c 'exec \"$(git rev-parse --show-toplevel)/scripts/statusline.sh\"'"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 's=\"$CLAUDE_PROJECT_DIR/scripts/require_draft_pr.py\"; [ ! -f \"$s\" ] || uv run --quiet --script \"$s\" || exit 1'"
+          }
+        ]
+      }
+    ]
   }
 }
