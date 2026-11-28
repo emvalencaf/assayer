@@ -5,12 +5,17 @@ on:
   pull_request:
     types: [opened, reopened, ready_for_review]
     branches: [development]
-    # Code, configuration and ADRs; other documentation alone starts no review.
+    # Code, configuration and ADRs. Other documentation starts no review, and prompts go to
+    # prompt-review.yml.
     paths:
       - "**"
       - "!**/*.md"
       - "!.wiki/**"
       - "!LICENSE"
+      - "!.claude/skills/**" # skill symlinks
+      - "!.agents/skills/**"
+      - ".agents/skills/*/scripts/**"
+      - "!skills-lock.json"
       - "docs/adr/**"
 
 permissions:
@@ -53,16 +58,18 @@ jobs:
             --first-line "Review pull request #$NUMBER of this repository."
 
       - name: Prepare what the agent reads
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          uv run --no-project scripts/prepare_review.py \
+          uv run --no-project scripts/prepare_review.py --review code \
             --base "$BASE" --head "$HEAD" --repo "$GITHUB_REPOSITORY" --out .review
 
       - name: Review
         id: agent
+        if: steps.prepare.outputs.has_files == 'true'
         timeout-minutes: 15
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         with:
@@ -82,11 +89,12 @@ jobs:
           prompt: ${{ steps.prompt.outputs.prompt }}
 
       - name: Post the review
+        if: steps.prepare.outputs.has_files == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          uv run --no-project scripts/review_comment.py \
+          uv run --no-project scripts/review_comment.py --review code \
             --execution-file "$RUNNER_TEMP/claude-execution-output.json" \
             --head "$HEAD" --spec-file .review/spec.md --out "$RUNNER_TEMP/comment.md"
           gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \

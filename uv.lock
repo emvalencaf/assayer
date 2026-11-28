@@ -1203,6 +1203,7 @@ yaml = [
 dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -1227,6 +1228,7 @@ provides-extras = ["semantic", "text", "langchain", "langfuse", "langsmith", "ya
 dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
 ]
 
 [[package]]

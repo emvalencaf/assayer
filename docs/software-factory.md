@@ -42,7 +42,9 @@ Runners are disposable, so every agent run saves its transcript to the private r
 Each agent task's prompt is a file, `.github/prompts/<task>.md`, not text inside its
 workflow. `scripts/load_prompt.py` reads it from the stable branch and passes it to the
 action as a step output; the workflow adds the line that changes on each run. Model, tools
-and permissions stay in the workflow.
+and permissions stay in the workflow. The prompt review also reads its skill,
+`prompt-review`, from the stable branch (`.review/skill.md`), so a pull request that changes
+the skill is not reviewed by its own new instructions.
 
 - The stable branch is `development` until the factory is promoted to `master`, and
   `master` from then on: change `STABLE_REF` in the script, then this section and
@@ -51,7 +53,6 @@ and permissions stay in the workflow.
   the stable branch. A missing or empty file there fails the run before the agent starts.
 - This keeps the prompt stable; it is not a protection. The workflow and the script still
   come from the pull request.
-- A pull request that changes only a prompt gets no review until the prompt review (#80) exists.
 
 ## Public repository rules
 
@@ -82,33 +83,51 @@ The vendored `retro` skill is not edited.
 
 ### Review
 
-`.github/workflows/review.yml`. Informative: not a required check.
+Two reviews, each with its own workflow, run and comment: the code review
+(`.github/workflows/review.yml`) and the prompt review
+(`.github/workflows/prompt-review.yml`). Informative: not required checks.
 
 - **Trigger:** the maintainer opens, reopens or marks ready a PR into `development`;
   later, also the documentation task's PR. Drafts are skipped, and a push alone starts
   nothing.
-- **Files:** the PR must change code, configuration or `docs/adr/`. Markdown elsewhere
-  (skills included), `.wiki/` and `LICENSE` alone start no review. The filter applies to
-  the whole PR, and a review reads the whole diff.
-- **Does:** runs `code-review`, including the comment criterion, against the PR base.
-  The spec is every issue of this repository cited in the PR or its commits and written
-  by the owner or a collaborator; with none, only the Standards axis runs.
-- **Writes:** one PR comment per run, naming the reviewed commit. No inline comments.
-- **Agent limits:** reads files and starts subagents; no shell, no writes, no network.
-  Plain steps prepare the diff and the spec, and post the answer. An answer that looks
-  like it holds a credential is not posted.
+- **Which review reads a file:** `scripts/prepare_review.py` is the one place that says.
+  - Prompt review: `.github/prompts/`, `docs/agents/`, the root `AGENTS.md` and
+    `CLAUDE.md`, and the repository's own skills under `.agents/skills/`, except their
+    `scripts/`.
+  - Neither: third-party skills (listed in `skills-lock.json` at the base or the head of
+    the PR), the `.claude/skills/` symlinks and `skills-lock.json`.
+  - Code review: every other file.
+
+  Each review gets the diff of its own files and the list of the other review's. With no
+  file of its own, its run succeeds without calling the agent.
+- **What starts a run:** the `paths` filter of each workflow. The code review needs code,
+  configuration or `docs/adr/`; the prompt review, a file where prompts live. Other
+  Markdown, `.wiki/` and `LICENSE` start none. A third-party skill's scripts still start
+  the code review, and a hand edit of `skills-lock.json` alone starts nothing.
+- **Does:** the code review runs `code-review`, including the comment criterion, against
+  the PR base; the prompt review runs `prompt-review`. The spec is every issue of this
+  repository cited in the PR or its commits and written by the owner or a collaborator;
+  with none, only the first axis (Standards or Prompt) runs. Each review judges the
+  requirements its own files implement; one that nothing implements is the code review's,
+  or the prompt review's when the code review has nothing to review.
+- **Writes:** one PR comment per run of each review, naming the reviewed commit. No inline
+  comments.
+- **Agent limits:** reads files; no shell, no writes, no network. Only the code review
+  starts subagents. Plain steps prepare the diff and the spec, and post the answer. An
+  answer that looks like it holds a credential is not posted.
 - **Model and time:** Sonnet, subagents included; 15 minutes for the agent, 20 for the job,
   so that there is time left to save the transcript.
 - **Which version of the repository:** the PR's own, except `.claude/`, `CLAUDE.md` and
   `AGENTS.md`, which the action takes from the base branch; the agent reviews against the
   PR's copies of the last two, which the action keeps in `.claude-pr/`. The skill text in
-  `.agents/` and the other standards come from the PR. The prompt comes from the stable
-  branch (see "Prompts").
+  `.agents/` and the other standards come from the PR. The prompts and the `prompt-review`
+  skill come from the stable branch (see "Prompts").
 - **Triggers next:** nothing.
 - **Human re-enters:** before merging.
-- **No duplicate work:** one review each time a PR becomes ready. For another one, the
-  maintainer turns the PR back into a draft and marks it ready, which cancels a run still
-  in progress. The concurrency group is on the job, so that a skipped run cancels nothing.
+- **No duplicate work:** one run of each review each time a PR becomes ready. For another
+  one, the maintainer turns the PR back into a draft and marks it ready, which cancels a
+  run still in progress. Each concurrency group is on the job, so that a skipped run
+  cancels nothing.
 
 ### Documentation
 
@@ -138,7 +157,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 
 | Automation | Skills |
 | --- | --- |
-| Now | `code-review`, `okf`, `validate`, `retro` |
+| Now | `code-review`, `prompt-review`, `okf`, `validate`, `retro` |
 | Later, started by a label the maintainer adds | `triage`, `implement` |
 | Manual only | `grilling`, `grill-me`, `grill-with-docs`, `wayfinder`, `to-spec`, `teach`, `wait-what`, `handoff` |
 
@@ -147,7 +166,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 1. Done: `master` and `development` protected by `scripts/protect-master.sh` (PRs only, CI checks required, 0
    required approvals, since a solo maintainer cannot approve their own PR).
 2. Done: comment lint.
-3. Done: review task.
+3. Done: review task (code and prompt reviews).
 4. Documentation task; remove the pre-commit wiki update only after its first good run.
 5. Retro task.
 

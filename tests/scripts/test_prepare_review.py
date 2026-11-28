@@ -2,6 +2,7 @@
 
 import json
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,8 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "prepare_review.py"
+STABLE = runpy.run_path(str(SCRIPT.with_name("load_prompt.py")))["STABLE_REF"]
+SKILL = ".agents/skills/prompt-review/SKILL.md"
 
 FAKE_GH = """#!{python}
 import json, sys
@@ -46,20 +49,44 @@ def git(*args, cwd):
     return done.stdout.strip()
 
 
+def write(repo, files):
+    """Write each file; None deletes it."""
+    for name, content in files.items():
+        file = repo / name
+        if content is None:
+            file.unlink()
+        else:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(content)
+
+
+def lock(*names):
+    return json.dumps({"skills": {name: {} for name in names}})
+
+
 @pytest.fixture
 def repo(tmp_path):
-    """A repository with a base commit; returns a function that adds the PR's commit."""
+    """A repository with a base commit; returns a function that adds the PR's commit.
+
+    The stable branch holds the prompt-review skill. ``before`` is committed into the base.
+    """
     path = tmp_path / "repo"
     path.mkdir()
     git("init", "-q", "--initial-branch=main", cwd=path)
-    (path / "a.txt").write_text("one\n")
+    write(path, {"a.txt": "one\n", SKILL: "the stable skill\n"})
     git("add", ".", cwd=path)
     git("commit", "-q", "-m", "base", cwd=path)
-    base = git("rev-parse", "HEAD", cwd=path)
+    git("update-ref", STABLE, "HEAD", cwd=path)
 
-    def change(message="change"):
-        (path / "a.txt").write_text("two\n")
-        git("commit", "-q", "-am", message, cwd=path)
+    def change(message="change", files=None, before=None):
+        if before:
+            write(path, before)
+            git("add", "--all", cwd=path)
+            git("commit", "-q", "-m", "more base", cwd=path)
+        base = git("rev-parse", "HEAD", cwd=path)
+        write(path, files or {"a.txt": "two\n"})
+        git("add", "--all", cwd=path)
+        git("commit", "-q", "-m", message, cwd=path)
         return base, git("rev-parse", "HEAD", cwd=path)
 
     change.path = path
@@ -68,7 +95,7 @@ def repo(tmp_path):
 
 @pytest.fixture
 def prepare(tmp_path, repo):
-    def run(commits, issues=None, title="a title", body=""):
+    def run(commits, issues=None, title="a title", body="", review="code"):
         data = tmp_path / "gh.json"
         data.write_text(json.dumps(issues or {}))
         tools = tmp_path / "bin"
@@ -79,11 +106,14 @@ def prepare(tmp_path, repo):
         base, head = commits
         env = {"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"}
         env |= {"PR_TITLE": title, "PR_BODY": body}
+        env |= {"GITHUB_OUTPUT": str(tmp_path / "github_output")}
         out = repo.path / ".review"
         result = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
+                "--review",
+                review,
                 "--base",
                 base,
                 "--head",
@@ -192,3 +222,121 @@ def test_an_issue_of_another_repository_is_not_the_spec(repo, prepare):
 
     assert result.returncode == 0, result.stderr
     assert not (out / "spec.md").exists()
+
+
+PROMPTS = [
+    ".github/prompts/review.md",
+    "docs/agents/domain.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".agents/skills/mine/SKILL.md",
+    ".agents/skills/mine/references/notes.md",
+    ".agents/skills/mine/agents/openai.yaml",
+]
+CODE = [
+    "a.txt",
+    "CODE_STANDARDS.md",
+    "pkg/AGENTS.md",
+    "assayer/judges/prompt.py",
+    ".agents/skills/mine/scripts/run.py",
+    ".claude/settings.json",
+]
+NEITHER = [
+    "skills-lock.json",
+    ".agents/skills/vendored/SKILL.md",
+    ".agents/skills/vendored/scripts/run.py",
+]
+
+
+def diffed(out):
+    """The files whose diff the agent gets."""
+    lines = (out / "diff.patch").read_text().splitlines()
+    return {line.split(" b/")[-1] for line in lines if line.startswith("diff --git ")}
+
+
+def listed(out):
+    return set((out / "other-files.txt").read_text().splitlines())
+
+
+@pytest.mark.parametrize(
+    "review, mine, theirs", [("code", CODE, PROMPTS), ("prompt", PROMPTS, CODE)]
+)
+def test_each_review_gets_its_own_diff_and_the_list_of_the_others(
+    repo, prepare, review, mine, theirs
+):
+    files = {name: "new\n" for name in PROMPTS + CODE + NEITHER}
+    files["skills-lock.json"] = lock("vendored")
+
+    result, out = prepare(repo(files=files), review=review)
+
+    assert result.returncode == 0, result.stderr
+    assert diffed(out) == set(mine)
+    assert listed(out) == set(theirs)
+
+
+def test_the_skill_symlinks_are_left_out(repo, prepare):
+    commits = repo(files={"a.txt": "two\n"})
+    link = repo.path / ".claude" / "skills" / "mine"
+    link.parent.mkdir(parents=True)
+    link.symlink_to("../../.agents/skills/mine")
+    git("add", ".", cwd=repo.path)
+    git("commit", "-q", "-m", "link", cwd=repo.path)
+
+    result, out = prepare((commits[0], git("rev-parse", "HEAD", cwd=repo.path)))
+
+    assert result.returncode == 0, result.stderr
+    assert diffed(out) == {"a.txt"}
+    assert listed(out) == set()
+
+
+def test_a_skill_removed_from_the_lock_is_still_third_party(repo, prepare):
+    commits = repo(
+        files={
+            ".agents/skills/vendored/SKILL.md": None,
+            "skills-lock.json": lock(),
+            "a.txt": "two\n",
+        },
+        before={".agents/skills/vendored/SKILL.md": "x\n", "skills-lock.json": lock("vendored")},
+    )
+
+    result, out = prepare(commits)
+
+    assert result.returncode == 0, result.stderr
+    assert diffed(out) == {"a.txt"}
+
+
+@pytest.mark.parametrize(
+    "review, files",
+    [
+        ("code", {".github/prompts/review.md": "new\n"}),
+        ("prompt", {"a.txt": "two\n"}),
+        ("code", {".agents/skills/v/scripts/run.py": "x\n", "skills-lock.json": lock("v")}),
+        ("prompt", {".agents/skills/v/SKILL.md": "x\n", "skills-lock.json": lock("v")}),
+    ],
+    ids=["code-prompt-only", "prompt-code-only", "code-third-party", "prompt-third-party"],
+)
+def test_with_nothing_to_review_the_run_succeeds_and_says_so(
+    tmp_path, repo, prepare, review, files
+):
+    issues = {"repos/o/r/issues/7": "error"}
+
+    result, out = prepare(repo("see #7", files), issues, review=review)
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "github_output").read_text() == "has_files=false\n"
+    assert not (out / "diff.patch").exists()
+
+
+def test_with_something_to_review_the_output_says_so(tmp_path, repo, prepare):
+    result, _ = prepare(repo())
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "github_output").read_text() == "has_files=true\n"
+
+
+def test_the_prompt_review_reads_the_stable_branchs_copy_of_its_skill(repo, prepare):
+    result, out = prepare(repo(files={SKILL: "changed by the pull request\n"}), review="prompt")
+
+    assert result.returncode == 0, result.stderr
+    assert (out / "skill.md").read_text() == "the stable skill\n"
+    assert "changed by the pull request" in (out / "diff.patch").read_text()
