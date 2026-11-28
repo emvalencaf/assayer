@@ -4,10 +4,11 @@
 # ///
 """Write the files a review agent reads, so that it needs no shell and no network.
 
-This script is the one place that says which review reads a changed file. A prompt, a file
-whose main reader is an agent, goes to the prompt review, and any other file to the code
-review. Neither reads third-party skills (those ``skills-lock.json`` lists at the base or
-the head), the ``.claude/skills/`` symlinks or the lock.
+In CI, this script says which review reads a changed file; the ``prompt-review`` skill states
+the same rules for a run by hand. A prompt, a file whose main reader is an agent, goes to the
+prompt review, and any other file to the code review. Neither reads third-party skills (those
+``skills-lock.json`` lists at the base or the head), the ``.claude/skills/`` symlinks or the
+lock.
 
 ``diff.patch`` holds the files of the review asked for, and ``other-files.txt`` names those
 of the other one. With no file to review, the ``has_files`` step output is ``false`` and
@@ -114,6 +115,8 @@ def main():
     parser.add_argument("--repo", required=True)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
+    if not args.output:
+        sys.exit("prepare_review: no --output and no GITHUB_OUTPUT")
 
     changes = f"{args.base}...{args.head}"
     # without rename detection, so that both names of a renamed file are classified
@@ -124,9 +127,8 @@ def main():
     reviews = {name: review_of(name, third_party) for name in names}
     mine = [name for name, review in reviews.items() if review == args.review]
     others = [name for name, review in reviews.items() if review not in (None, args.review)]
-    if args.output:
-        with args.output.open("a") as output:
-            output.write(f"has_files={'true' if mine else 'false'}\n")
+    with args.output.open("a") as output:
+        output.write(f"has_files={'true' if mine else 'false'}\n")
     if not mine:
         print(f"prepare_review: nothing for the {args.review} review")
         return

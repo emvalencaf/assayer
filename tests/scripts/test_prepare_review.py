@@ -340,3 +340,20 @@ def test_the_prompt_review_reads_the_stable_branchs_copy_of_its_skill(repo, prep
     assert result.returncode == 0, result.stderr
     assert (out / "skill.md").read_text() == "the stable skill\n"
     assert "changed by the pull request" in (out / "diff.patch").read_text()
+
+
+def test_no_place_to_write_the_output_fails(repo, tmp_path):
+    base, head = repo()
+    environment = {name: value for name, value in os.environ.items() if name != "GITHUB_OUTPUT"}
+    command = [sys.executable, str(SCRIPT), "--review", "code", "--base", base, "--head", head]
+
+    done = subprocess.run(
+        [*command, "--repo", "o/r", "--out", str(tmp_path / "out")],
+        cwd=repo.path,
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+
+    assert done.returncode == 1
+    assert "prepare_review: no --output and no GITHUB_OUTPUT" in done.stderr

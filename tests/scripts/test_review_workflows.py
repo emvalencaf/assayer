@@ -10,6 +10,7 @@ import yaml
 
 ROOT = Path(__file__).parents[2]
 WORKFLOWS = {"code": "review.yml", "prompt": "prompt-review.yml"}
+TASKS = {"code": "review", "prompt": "prompt-review"}
 
 
 def workflow(review):
@@ -31,31 +32,31 @@ def step(review, name):
 
 
 def access(review):
-    """Everything that says who starts a run and what the run may touch."""
-    loaded, only = workflow(review), job(review)
-    trigger = dict(loaded["on"]["pull_request"])
-    del trigger["paths"]
-    agent = step(review, "agent")
-    inputs = {
-        k: v for k, v in agent["with"].items() if k not in ("prompt", "claude_args", "settings")
-    }
-    arguments = [
-        line
-        for line in agent["with"]["claude_args"].splitlines()
-        if not line.startswith("--tools ")
-    ]
-    return {
-        "events": list(loaded["on"]),
-        "trigger": trigger,
-        "permissions": loaded["permissions"],
-        "if": only["if"],
-        "cancel": only["concurrency"]["cancel-in-progress"],
-        "job": {k: only.get(k) for k in ("runs-on", "timeout-minutes", "permissions", "env")},
-        "actions": [s["uses"] for s in only["steps"] if "uses" in s],
-        "checkout": only["steps"][0]["with"],
-        "agent": (agent["timeout-minutes"], inputs),
-        "arguments": [a for a in arguments if a != "--allowedTools Agent"],
-    }
+    """The whole workflow, less what is meant to differ between the two reviews."""
+    loaded = workflow(review)
+    del loaded["name"], loaded["on"]["pull_request"]["paths"]
+    (only,) = loaded.pop("jobs").values()
+    del only["name"]
+    task = TASKS[review]
+    group = only["concurrency"]["group"]
+    only["concurrency"]["group"] = group.removeprefix(f"{task}-")
+    for found in only["steps"]:
+        if "run" in found:
+            found["run"] = (
+                found["run"]
+                .replace(f"--prompt {task} ", "--prompt TASK ")
+                .replace(f"--review {review} ", "--review REVIEW ")
+            )
+        inputs = found.get("with", {})
+        inputs.pop("task", None)
+        if found.get("id") == "agent":
+            inputs.pop("settings", None)
+            inputs["claude_args"] = [
+                line
+                for line in inputs["claude_args"].splitlines()
+                if not line.startswith("--tools ") and line != "--allowedTools Agent"
+            ]
+    return loaded, only
 
 
 def test_the_two_reviews_have_the_same_access_conditions():
@@ -72,7 +73,7 @@ def test_the_agent_can_only_read_and_the_prompt_review_has_no_subagents(review, 
     assert ("--allowedTools Agent" in arguments) == (review == "code")
 
 
-@pytest.mark.parametrize("review, task", [("code", "review"), ("prompt", "prompt-review")])
+@pytest.mark.parametrize("review, task", TASKS.items())
 def test_each_workflow_runs_its_own_review(review, task):
     only = job(review)
     commands = " ".join(s.get("run", "") for s in only["steps"])

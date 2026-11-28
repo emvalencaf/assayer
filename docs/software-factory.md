@@ -90,7 +90,8 @@ Two reviews, each with its own workflow, run and comment: the code review
 - **Trigger:** the maintainer opens, reopens or marks ready a PR into `development`;
   later, also the documentation task's PR. Drafts are skipped, and a push alone starts
   nothing.
-- **Which review reads a file:** `scripts/prepare_review.py` is the one place that says.
+- **Which review reads a file:** in CI, `scripts/prepare_review.py` says; the
+  `prompt-review` skill states the same rules for a run by hand.
   - Prompt review: `.github/prompts/`, `docs/agents/`, the root `AGENTS.md` and
     `CLAUDE.md`, and the repository's own skills under `.agents/skills/`, except their
     `scripts/`.
