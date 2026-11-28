@@ -1,0 +1,22 @@
+name: Implement
+
+# The launcher of the factory's implement task (docs/software-factory.md). Issue events run
+# the workflows of the default branch, so this file lives on master and only calls the
+# workflow on development. Changes belong there, not here.
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  implement:
+    if: github.event.label.name == 'ai-sdlc:implement'
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: emvalencaf/assayer/.github/workflows/implement-run.yml@development
+    # so that a secret the factory needs later does not change this file
+    secrets: inherit

@@ -34,12 +34,12 @@ Workflow:
 1. `git switch development && git pull`
 2. `git switch -c <tag>/<short-description>` (e.g. `feat/query-skill`)
 3. Commit following the convention below.
-4. Open a PR **into `development`**. Delete the branch after merge.
+4. Open a PR **into `development`**. Work branches are kept after merge.
 5. To release, open a PR from `development` **into `master`** and update
    [CHANGELOG.md](CHANGELOG.md).
 
 Branch names use the same `tag` list as commits, lowercase, words separated by
-`-`.
+`-`. The software factory delivers a spec on `feat/factory-spec-<number>`.
 
 ## Releasing
 
@@ -129,6 +129,8 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
   (`scripts/require_draft_pr.py`, registered in `.claude/settings.json`) denies a
   non-draft `gh pr create`; it does not cover `gh api`, the web UI or a command nested in
   `bash -c` or `eval`, and does nothing in CI.
+- The software factory is the exception: it marks its pull request ready once no ticket is
+  left and CI is green, so that the review starts. Fix the findings before merging it.
 - A PR from the maintainer into `development` gets automated review comments when it is
   opened ready, marked ready or reopened: a code review for code, configuration and
   `docs/adr/` (`.github/workflows/review.yml`), and a prompt review for agent

@@ -14,6 +14,9 @@ inputs:
   deploy-key:
     description: Private half of the deploy key of assayer-runs
     required: true
+  findings:
+    description: Optional JSON file of secrets another step found, added to the alert
+    default: ""
 
 runs:
   using: composite
@@ -25,6 +28,7 @@ runs:
         TASK: ${{ inputs.task }}
         RUN_ID: ${{ github.run_id }}
         EXECUTION_FILE: ${{ inputs.execution-file }}
+        FINDINGS: ${{ inputs.findings }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
@@ -38,4 +42,5 @@ runs:
           --remote git@github.com:emvalencaf/assayer-runs.git \
           --known-hosts "$RUNNER_TEMP/known_hosts" \
           --execution-file "$EXECUTION_FILE" \
+          --findings "$FINDINGS" \
           --run-url "$RUN_URL"
