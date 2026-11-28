@@ -30,8 +30,8 @@ Runners are disposable, so every agent run saves its transcript to the private r
 - Read from `~/.claude/projects/` on the runner. The action's `session_id` output is empty
   when a run fails, so the id comes from the file name.
 - The job fails when the agent ran and its transcript cannot be saved.
-- GitHub's SSH host keys are fetched over HTTPS before the push, so that ssh never trusts a
-  host on first use.
+- GitHub's SSH host keys are fetched over HTTPS before the push, so that ssh never
+  trusts a host on first use.
 - Written with a deploy key that can only write to `assayer-runs` and is given only to that
   step. The retro task reads with a read-only credential.
 - `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
@@ -47,8 +47,8 @@ Runners are disposable, so every agent run saves its transcript to the private r
 - Agent runs start only for the maintainer's actions on branches of this repository.
   Fork PRs receive no secrets and get the deterministic checks only.
 - Bots allowed to trigger a run are listed by name, never `*`.
-- In a job that receives a secret, every third-party action is pinned to a commit SHA, and
-  the agent gets only the tools its task needs.
+- In a job that receives a secret, every third-party action is pinned to a commit SHA,
+  and the agent gets only the tools its task needs.
 
 ## Comment lint
 
@@ -68,8 +68,12 @@ The vendored `retro` skill is not edited.
 
 `.github/workflows/review.yml`. Informative: not a required check.
 
-- **Trigger:** the maintainer opens, updates, reopens or marks ready a PR into
-  `development`; later, also the documentation task's PR. Drafts are skipped.
+- **Trigger:** the maintainer opens, reopens or marks ready a PR into `development`;
+  later, also the documentation task's PR. Drafts are skipped, and a push alone starts
+  nothing.
+- **Files:** the PR must change code, configuration or `docs/adr/`. Markdown elsewhere
+  (skills included), `.wiki/` and `LICENSE` alone start no review. The filter applies to
+  the whole PR, and a review reads the whole diff.
 - **Does:** runs `code-review`, including the comment criterion, against the PR base.
   The spec is every issue of this repository cited in the PR or its commits and written
   by the owner or a collaborator; with none, only the Standards axis runs.
@@ -85,8 +89,9 @@ The vendored `retro` skill is not edited.
   `.agents/` and the other standards come from the PR.
 - **Triggers next:** nothing.
 - **Human re-enters:** before merging.
-- **No duplicate work:** a new push cancels the run in progress for the same PR. The
-  concurrency group is on the job, so that a skipped run cancels nothing.
+- **No duplicate work:** one review each time a PR becomes ready. For another one, the
+  maintainer turns the PR back into a draft and marks it ready, which cancels a run still
+  in progress. The concurrency group is on the job, so that a skipped run cancels nothing.
 
 ### Documentation
 
@@ -133,12 +138,12 @@ A failed run is not retried automatically: the maintainer re-runs it.
 
 The first review run (pull request #76) showed that:
 
-- the transcript is at `~/.claude/projects/<project>/<session_id>.jsonl`, and each subagent
-  adds a `.jsonl` and a `.meta.json` under `<session_id>/subagents/`;
-- the default `GITHUB_TOKEN`, with `pull-requests: write` and no Claude GitHub App, posts
-  the comment;
-- the agent and its subagents ran on Sonnet, used only `Read`, `Grep`, `Glob` and `Agent`,
-  and read the PR's copies in `.claude-pr/`.
+- the transcript is at `~/.claude/projects/<project>/<session_id>.jsonl`, and each
+  subagent adds a `.jsonl` and a `.meta.json` under `<session_id>/subagents/`;
+- the default `GITHUB_TOKEN`, with `pull-requests: write` and no Claude GitHub App,
+  posts the comment;
+- the agent and its subagents ran on Sonnet, used only `Read`, `Grep`, `Glob` and
+  `Agent`, and read the PR's copies in `.claude-pr/`.
 
 ## To verify while building
 

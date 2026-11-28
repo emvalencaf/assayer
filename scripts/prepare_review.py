@@ -24,10 +24,10 @@ REFERENCE = re.compile(r"(?<![\w/&])#(\d+)\b")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
-def run(*command):
-    done = subprocess.run(command, capture_output=True, text=True)
+def git_output(*args):
+    done = subprocess.run(["git", *args], capture_output=True, text=True)
     if done.returncode:
-        sys.exit(f"prepare_review: {' '.join(command[:2])} failed: {done.stderr.strip()}")
+        sys.exit(f"prepare_review: git {args[0]} failed: {done.stderr.strip()}")
     return done.stdout
 
 
@@ -43,12 +43,12 @@ def api(path, *flags):
 
 def cited_numbers(repo, *texts):
     """Issue numbers of this repository cited as #N, owner/name#N or the issue's URL."""
-    full = re.compile(
+    qualified_reference = re.compile(
         rf"(?:https://github\.com/{re.escape(repo)}/issues/|(?<![\w/-]){re.escape(repo)}#)"
     )
     found = []
     for text in texts:
-        text = full.sub(" #", HTML_COMMENT.sub("", text))
+        text = qualified_reference.sub(" #", HTML_COMMENT.sub("", text))
         found += (int(number) for number in REFERENCE.findall(text))
     return list(dict.fromkeys(found))
 
@@ -77,19 +77,19 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
-    diff = run("git", "diff", "--no-ext-diff", f"{args.base}...{args.head}")
+    diff = git_output("diff", "--no-ext-diff", f"{args.base}...{args.head}")
     if not diff:
         sys.exit(f"prepare_review: empty diff between {args.base} and {args.head}")
     span = f"{args.base}..{args.head}"
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "diff.patch").write_text(diff)
-    (args.out / "commits.txt").write_text(run("git", "log", "--format=%h %s%n%n%b", span))
+    (args.out / "commits.txt").write_text(git_output("log", "--format=%h %s%n%n%b", span))
 
     numbers = cited_numbers(
         args.repo,
         os.environ.get("PR_TITLE", ""),
         os.environ.get("PR_BODY", ""),
-        run("git", "log", "--no-merges", "--format=%B", span),
+        git_output("log", "--no-merges", "--format=%B", span),
     )
     issues = [text for number in numbers if (text := read_issue(args.repo, number))]
     if issues:

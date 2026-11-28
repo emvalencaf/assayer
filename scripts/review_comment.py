@@ -15,7 +15,9 @@ import sys
 from pathlib import Path
 
 GITHUB_LIMIT = 65_536
-CUT = "\n\n_The review was cut here to fit a GitHub comment; the transcript has all of it._\n"
+CUT_NOTICE = (
+    "\n\n_The review was cut here to fit a GitHub comment; the transcript has all of it._\n"
+)
 NO_SPEC = (
     "## Spec\n\nNo issue by a maintainer is cited in this pull request or its commits, "
     "so only the Standards axis ran."
@@ -58,7 +60,7 @@ def main():
         parts.append(NO_SPEC)
     comment = "\n\n".join(parts) + "\n"
     if len(comment) > GITHUB_LIMIT:
-        comment = comment[: GITHUB_LIMIT - len(CUT)] + CUT
+        comment = comment[: GITHUB_LIMIT - len(CUT_NOTICE)] + CUT_NOTICE
     args.out.write_text(comment)
 
 

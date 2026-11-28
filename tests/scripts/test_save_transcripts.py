@@ -1,5 +1,6 @@
 """Saving agent transcripts, through the command line, against a local repository."""
 
+import json
 import os
 import subprocess
 import sys
@@ -40,8 +41,8 @@ def transcript(projects, session, content="main\n", subagents=()):
 
 @pytest.fixture
 def save(tmp_path, projects, runs):
-    def run(*extra, remote=None):
-        env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    def run(*extra, remote=None, env=None):
+        env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)} | (env or {})
         return subprocess.run(
             [
                 sys.executable,
@@ -132,26 +133,87 @@ def test_fails_when_the_repository_cannot_be_reached(save, projects, tmp_path):
     assert "missing.git" in result.stderr
 
 
-def test_a_deploy_key_needs_known_hosts(tmp_path, projects, runs):
-    transcript(projects, "abc")
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT),
-            "--task",
-            "review",
-            "--run-id",
-            "42",
-            "--projects",
-            str(projects),
-            "--remote",
-            str(runs),
-        ],
-        env={"PATH": os.environ["PATH"], "ASSAYER_RUNS_DEPLOY_KEY": "not-a-real-key"},
-        capture_output=True,
-        text=True,
+def test_a_push_that_loses_a_race_is_rebased_and_retried(save, projects, runs, tmp_path):
+    transcript(projects, "first")
+    assert save().returncode == 0
+    hook = runs / "hooks" / "pre-receive"
+    hook.write_text(
+        f"#!/bin/sh\n[ -e '{tmp_path}/rejected' ] && exit 0\n: > '{tmp_path}/rejected'\nexit 1\n"
     )
+    hook.chmod(0o755)
+    transcript(projects, "second")
+
+    result = save()
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "rejected").exists()
+    assert "review/2026-11-28-42-second.jsonl" in saved_files(runs)
+
+
+def test_a_deploy_key_needs_known_hosts(save, projects):
+    transcript(projects, "abc")
+
+    result = save(env={"ASSAYER_RUNS_DEPLOY_KEY": "not-a-real-key"})
 
     assert result.returncode == 1
     assert "--known-hosts" in result.stderr
     assert "not-a-real-key" not in result.stdout + result.stderr
+
+
+FAKE_SSH = """#!{python}
+import json, os, shlex, stat, sys
+from pathlib import Path
+
+key = Path(sys.argv[sys.argv.index("-i") + 1])
+call = {{
+    "arguments": sys.argv[1:],
+    "key": key.read_text(),
+    "mode": stat.S_IMODE(key.stat().st_mode),
+    "key_in_environment": "ASSAYER_RUNS_DEPLOY_KEY" in os.environ,
+}}
+with open({log!r}, "a") as log:
+    log.write(json.dumps(call) + "\\n")
+service = shlex.split(sys.argv[-1])[0]
+os.execvp("git", ["git", service.removeprefix("git-"), {runs!r}])
+"""
+
+
+def test_a_deploy_key_is_the_only_identity_ssh_gets(save, projects, runs, tmp_path):
+    transcript(projects, "abc")
+    log = tmp_path / "ssh.log"
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    ssh = tools / "ssh"
+    ssh.write_text(FAKE_SSH.format(python=sys.executable, log=str(log), runs=str(runs)))
+    ssh.chmod(0o755)
+
+    result = save(
+        "--known-hosts",
+        str(tmp_path / "known_hosts"),
+        remote="git@example.invalid:runs.git",
+        env={
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "ASSAYER_RUNS_DEPLOY_KEY": "not-a-real-key",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert saved_files(runs) == ["review/2026-11-28-42-abc.jsonl"]
+    assert "not-a-real-key" not in result.stdout + result.stderr
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert calls
+    for call in calls:
+        arguments = " ".join(call["arguments"])
+        assert arguments.startswith("-F /dev/null -i ")
+        for option in (
+            "IdentitiesOnly=yes",
+            "IdentityAgent=none",
+            "StrictHostKeyChecking=yes",
+            f"UserKnownHostsFile={tmp_path / 'known_hosts'}",
+        ):
+            assert f"-o {option}" in arguments
+        assert call["key"] == "not-a-real-key\n"
+        assert call["mode"] == 0o600
+        assert not call["key_in_environment"]
+    key_file = Path(calls[0]["arguments"][calls[0]["arguments"].index("-i") + 1])
+    assert not key_file.exists()

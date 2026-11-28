@@ -29,10 +29,6 @@ AUTHOR_NAME = "assayer agent runs"
 AUTHOR_EMAIL = "agent-runs@invalid"
 
 
-def find_sessions(projects):
-    return sorted(projects.glob("*/*.jsonl"))
-
-
 def copy_session(transcript, folder, prefix):
     name = f"{prefix}-{transcript.stem}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -42,23 +38,17 @@ def copy_session(transcript, folder, prefix):
         shutil.copytree(subagents, folder / name / "subagents", dirs_exist_ok=True)
 
 
-def git(*args, cwd, env):
+def git(*args, cwd, env, check=True):
     done = subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True)
-    if done.returncode:
+    if check and done.returncode:
         sys.exit(f"save_transcripts: git {args[0]} failed: {done.stderr.strip()}")
-    return done.stdout
+    return done
 
 
 def push(clone, env):
     """Push, rebasing on what another run pushed in the meantime."""
     for attempt in range(1, PUSH_ATTEMPTS + 1):
-        done = subprocess.run(
-            ["git", "push", "-q", "origin", "HEAD"],
-            cwd=clone,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        done = git("push", "-q", "origin", "HEAD", cwd=clone, env=env, check=False)
         if not done.returncode:
             return
         if attempt == PUSH_ATTEMPTS:
@@ -101,7 +91,7 @@ def main():
     parser.add_argument("--known-hosts")
     args = parser.parse_args()
 
-    sessions = find_sessions(args.projects)
+    sessions = sorted(args.projects.glob("*/*.jsonl"))
     if not sessions:
         if args.execution_file and Path(args.execution_file).is_file():
             sys.exit(f"save_transcripts: the agent ran and left no transcript in {args.projects}")
@@ -116,7 +106,7 @@ def main():
         for transcript in sessions:
             copy_session(transcript, clone / args.task, f"{args.date}-{args.run_id}")
         git("add", "--all", cwd=clone, env=env)
-        if not git("status", "--porcelain", cwd=clone, env=env):
+        if not git("status", "--porcelain", cwd=clone, env=env).stdout:
             print("save_transcripts: already saved")
             return
         for role in ("AUTHOR", "COMMITTER"):

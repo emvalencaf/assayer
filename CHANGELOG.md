@@ -5,7 +5,7 @@
 ### Added
 - Comment lint (`scripts/check_comments.py`, in the `pre-commit` hook and CI): a coded `noqa` or `type: ignore` needs a reason; comments that read like an instruction to agents, a workaround or a decision, and blocks of more than 6 comment lines are warned about. Ruff now rejects code-less suppressions (`PGH003`, `PGH004`). `CODE_STANDARDS.md` states when a comment belongs in an ADR.
 - A Claude Code `PreToolUse` hook (`scripts/require_draft_pr.py`) denies `gh pr create` without `--draft`, so agents open pull requests as draft and mark them ready when the work is complete.
-- Automated review (`.github/workflows/review.yml`): the maintainer's ready pull requests into `development` get a `code-review` comment, written by an agent with no shell, write or network access. Session transcripts, subagents included, are saved to a private repository by a reusable step (`.github/actions/save-transcript`).
+- Automated review (`.github/workflows/review.yml`): the maintainer's pull requests into `development` that change code, configuration or ADRs get one `code-review` comment each time they become ready, written by an agent with no shell, write or network access. Session transcripts, subagents included, are saved to a private repository by a reusable step (`.github/actions/save-transcript`).
 
 ### Changed
 - Only collaborators can open issues, comment or open pull requests; README and CONTRIBUTING say so.
