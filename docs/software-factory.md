@@ -12,10 +12,22 @@ protection of `master` and `development`.
 | Git host | GitHub |
 | Orchestrator | GitHub Actions |
 | Runner | GitHub Actions hosted runner |
-| Observability platform | none: Actions run pages |
+| Observability platform | Actions run pages; transcripts in the private `emvalencaf/assayer-runs` |
 
 Agent runs use the maintainer's Claude subscription: a token from `claude setup-token`,
 stored as the `CLAUDE_CODE_OAUTH_TOKEN` secret.
+
+## Session transcripts
+
+Runners are disposable, so every agent run saves its transcript to the private repository
+`emvalencaf/assayer-runs`. The `assayer` repository stays public.
+
+- Saved by a step after the agent, with `if: always()`, so failed runs are kept.
+- Path: `<task>/<date>-<run_id>-<session_id>.jsonl`.
+- Written with a deploy key that can only write to `assayer-runs` and is given only to that
+  step. The retro task reads with a read-only credential.
+- `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
+  public repository are public.
 
 ## Public repository rules
 
@@ -68,7 +80,7 @@ validating a staged bundle. The wiki may lag between releases.
 ### Retro
 
 - **Trigger:** the documentation task finishes.
-- **Does:** runs `retro` over the release's PRs, review comments and run logs.
+- **Does:** runs `retro` over the release's PRs, review comments, run logs and transcripts.
 - **Writes:** one issue.
 - **Triggers next:** nothing.
 - **Human re-enters:** choosing what to apply.
@@ -96,6 +108,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 
 ## To verify while building
 
+- Where the runner writes the full transcript, and whether `execution_file` is enough.
 - The runner sees only committed skills.
 - A PR opened with the default `GITHUB_TOKEN` does not start CI; the documentation task
   needs an identity whose PRs do.
