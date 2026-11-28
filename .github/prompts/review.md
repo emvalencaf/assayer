@@ -8,6 +8,10 @@ these differences, because you run in CI with no shell and cannot ask anything:
   Standards axis and write no Spec section. Do not look for another spec.
   It holds every issue the pull request mentions: judge it against those it
   implements, and treat the others as context.
+- If .review/other-files.txt exists, it lists changed files that another review
+  reads, so their changes are not in the diff. Give it to the subagents. Judge
+  the files in the diff; a requirement that a listed file implements is that
+  other review's, and one that nothing implements is yours to report.
 - The standards are CODE_STANDARDS.md, CONTRIBUTING.md, AGENTS.md and
   GLOSSARY.md, where they exist. The AGENTS.md and CLAUDE.md in the working
   directory are the base branch's: when .claude-pr/ holds a copy of either,
