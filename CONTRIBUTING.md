@@ -129,14 +129,16 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
   (`scripts/require_draft_pr.py`, registered in `.claude/settings.json`) denies a
   non-draft `gh pr create`; it does not cover `gh api`, the web UI or a command nested in
   `bash -c` or `eval`, and does nothing in CI.
-- A PR from the maintainer into `development` that changes code, configuration or
-  `docs/adr/` gets an automated review comment (`.github/workflows/review.yml`) when it
-  is opened ready, marked ready or reopened. A push alone starts none: turn the PR into a
-  draft and mark it ready to ask again. The review is informative, not a required check.
-  Its prompt is `.github/prompts/review.md` as merged into `development`, so a PR that
-  changes the prompt is not reviewed with its own version.
-  Cite the issue the PR implements: it is the spec the review uses. Agent limits and
-  transcripts are described in [docs/software-factory.md](docs/software-factory.md).
+- A PR from the maintainer into `development` gets automated review comments when it is
+  opened ready, marked ready or reopened: a code review for code, configuration and
+  `docs/adr/` (`.github/workflows/review.yml`), and a prompt review for agent
+  instructions and the repository's own skills (`.github/workflows/prompt-review.yml`).
+  A push alone starts none: turn the PR into a draft and mark it ready to ask again. The
+  reviews are informative, not required checks. Their prompts, and the `prompt-review`
+  skill, are those merged into `development`, so a PR that changes one is not reviewed
+  with its own version. Cite the issue the PR implements: it is the spec the reviews use.
+  Which files each one reads, agent limits and transcripts are described in
+  [docs/software-factory.md](docs/software-factory.md).
 - Title follows the commit title format; description explains why and what.
 - Follow [CODE_STANDARDS.md](CODE_STANDARDS.md).
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`.

@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Build the pull request comment from the review agent's answer.
+"""Build the pull request comment from a review agent's answer.
 
 The answer is the result recorded in the action's execution file. The comment is posted
 on a public repository, so an answer that looks like it holds a credential is refused.
@@ -19,9 +19,14 @@ CUT_NOTICE = (
     "\n\n_The review was cut here to fit a GitHub comment; the transcript has all of it._\n"
 )
 NO_SPEC = (
-    "## Spec\n\nNo issue by a maintainer is cited in this pull request or its commits, "
-    "so only the Standards axis ran."
+    "No issue by a maintainer is cited in this pull request or its commits, "
+    "so only the {axis} axis ran."
 )
+# per review: title of the comment, its first axis, what precedes the note on a missing spec
+REVIEWS = {
+    "code": ("Automated review", "Standards", "## Spec\n\n"),
+    "prompt": ("Automated prompt review", "Prompt", ""),
+}
 CREDENTIALS = re.compile(
     r"sk-ant-[A-Za-z0-9_-]{20,}|gh[a-z]_[A-Za-z0-9_.-]{30,}|BEGIN [A-Z ]*PRIVATE KEY"
 )
@@ -41,23 +46,25 @@ def read_answer(execution_file):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--review", required=True, choices=list(REVIEWS))
     parser.add_argument("--execution-file", required=True)
     parser.add_argument("--head", required=True, help="the reviewed commit")
     parser.add_argument("--spec-file", required=True, type=Path, help="absent without a spec")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
+    title, axis, no_spec_heading = REVIEWS[args.review]
     answer = read_answer(args.execution_file)
     has_spec = args.spec_file.is_file()
-    for heading in ["## Standards", "## Spec"] if has_spec else ["## Standards"]:
+    for heading in [f"## {axis}", "## Spec"] if has_spec else [f"## {axis}"]:
         if not re.search(rf"^{heading}\b", answer, re.MULTILINE):
             refuse(f"the answer has no '{heading}' section")
     if CREDENTIALS.search(answer):
         refuse("the answer looks like it holds a credential; nothing is posted")
 
-    parts = [f"## Automated review of {args.head}", answer]
+    parts = [f"## {title} of {args.head}", answer]
     if not has_spec:
-        parts.append(NO_SPEC)
+        parts.append(no_spec_heading + NO_SPEC.format(axis=axis))
     comment = "\n\n".join(parts) + "\n"
     if len(comment) > GITHUB_LIMIT:
         comment = comment[: GITHUB_LIMIT - len(CUT_NOTICE)] + CUT_NOTICE

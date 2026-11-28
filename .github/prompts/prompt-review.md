@@ -8,9 +8,9 @@ shell and cannot ask anything:
 - .review/other-files.txt lists the other changed files. Use it to tell which
   requirements are yours to judge, reading a listed file when you need to.
 - The spec is .review/spec.md. If that file does not exist, write no Spec
-  section; the comment says why by itself. Do not look for another spec. It
-  holds every issue the pull request mentions: judge it against those it
-  implements, and treat the others as context.
+  section and no line about its absence: the comment says why by itself. Do not
+  look for another spec. It holds every issue the pull request mentions: judge
+  it against those it implements, and treat the others as context.
 - The AGENTS.md and CLAUDE.md in the working directory are the base branch's:
   when .claude-pr/ holds a copy of either, that copy is the pull request's
   version, and the one to review.

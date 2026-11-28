@@ -13,7 +13,7 @@ BOTH = "## Standards\n\nNo findings.\n\n## Spec\n\nOne requirement is missing."
 
 @pytest.fixture
 def compose(tmp_path):
-    def run(answer=BOTH, spec=True, messages=None):
+    def run(answer=BOTH, spec=True, messages=None, review="code"):
         execution = tmp_path / "execution.json"
         result_message = {"type": "result", "subtype": "success", "result": answer}
         execution.write_text(json.dumps(messages or [{"type": "system"}, result_message]))
@@ -25,6 +25,8 @@ def compose(tmp_path):
             [
                 sys.executable,
                 str(SCRIPT),
+                "--review",
+                review,
                 "--execution-file",
                 str(execution),
                 "--head",
@@ -110,3 +112,31 @@ def test_an_answer_too_long_for_github_is_cut_and_says_so(compose):
     assert done.returncode == 0, done.stderr
     assert len(out.read_text()) <= 65_536
     assert "cut" in out.read_text()[-200:]
+
+
+def test_the_prompt_review_comment_has_its_own_title_and_sections(compose):
+    answer = "## Prompt\n\nNo findings.\n\n## Spec\n\nNo findings."
+
+    done, out = compose(answer, review="prompt")
+
+    assert done.returncode == 0, done.stderr
+    assert out.read_text() == f"## Automated prompt review of abc1234\n\n{answer}\n"
+
+
+def test_without_a_spec_the_prompt_review_has_no_spec_section_and_says_why(compose):
+    done, out = compose("## Prompt\n\nNo findings.", spec=False, review="prompt")
+
+    assert done.returncode == 0, done.stderr
+    assert "No issue by a maintainer is cited" in out.read_text()
+    assert "only the Prompt axis ran" in out.read_text()
+    assert "## Spec" not in out.read_text()
+
+
+@pytest.mark.parametrize(
+    "answer", [BOTH, "## Prompt\n\nNo findings."], ids=["code-answer", "no-spec-section"]
+)
+def test_a_prompt_review_without_its_sections_is_refused(compose, answer):
+    done, out = compose(answer, review="prompt")
+
+    assert done.returncode == 1
+    assert not out.exists()
