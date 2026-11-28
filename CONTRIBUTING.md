@@ -133,6 +133,8 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
   `docs/adr/` gets an automated review comment (`.github/workflows/review.yml`) when it
   is opened ready, marked ready or reopened. A push alone starts none: turn the PR into a
   draft and mark it ready to ask again. The review is informative, not a required check.
+  Its prompt is `.github/prompts/review.md` as merged into `development`, so a PR that
+  changes the prompt is not reviewed with its own version.
   Cite the issue the PR implements: it is the spec the review uses. Agent limits and
   transcripts are described in [docs/software-factory.md](docs/software-factory.md).
 - Title follows the commit title format; description explains why and what.
