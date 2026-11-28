@@ -1,0 +1,3 @@
+# The factory's agent keeps a shell and never shares a job with the maintainer's token
+
+The implement task needs a shell, writes and the network to run tests and install dependencies. Instead of restricting them in the first version (#89), the agent runs in a job with a read-only token, and publication runs in another job, on a clean runner, which holds the maintainer's token in its publishing steps only. What goes from one to the other is a package that both jobs examine and neither runs. This does not stop data from leaving over the network, and the agent job still holds the Claude subscription token and, in a later step, the deploy key of the transcript repository.

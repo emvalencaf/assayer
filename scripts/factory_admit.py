@@ -15,10 +15,10 @@ waiting one.
 import argparse
 
 import factory_github as github
-from factory_github import IMPLEMENT, TAKEN
+from factory_github import IMPLEMENT, IN_PROGRESS
 
 # one running and one waiting
-PLACES = 2
+RUNS_ADMITTED = 2
 
 
 def refusal(args, issue):
@@ -29,8 +29,8 @@ def refusal(args, issue):
         return "this spec was not written by the maintainer"
     if "ready-for-agent" not in github.labels_of(issue):
         return "the spec does not have `ready-for-agent`"
-    if TAKEN in github.labels_of(issue):
-        return f"the factory has already taken this spec (`{TAKEN}`)"
+    if IN_PROGRESS in github.labels_of(issue):
+        return f"the factory has already taken this spec (`{IN_PROGRESS}`)"
     return None
 
 
@@ -53,21 +53,25 @@ def admit(args):
         refuse(args, reason)
         return
 
-    github.add_label(args.repo, args.number, TAKEN)
+    github.add_label(args.repo, args.number, IN_PROGRESS)
     try:
+        label = IN_PROGRESS.replace(":", "%3A")
         # counted after adding the label, so that two admissions at once cannot both miss it
-        held = github.pages(
-            f"repos/{args.repo}/issues?labels={TAKEN.replace(':', '%3A')}&state=all&per_page=100"
-        )
+        held = github.pages(f"repos/{args.repo}/issues?labels={label}&state=all&per_page=100")
         others = [found["number"] for found in held if found["number"] != args.number]
-        if len(others) >= PLACES:
-            github.remove_label(args.repo, args.number, TAKEN)
-            refuse(args, "one run is going and one waiting already; apply the label again later")
+        if len(others) >= RUNS_ADMITTED:
+            github.remove_label(args.repo, args.number, IN_PROGRESS)
+            holders = ", ".join(f"#{number}" for number in sorted(others))
+            refuse(
+                args,
+                f"one run is going and one waiting already ({holders}); apply the label again "
+                f"later, or remove `{IN_PROGRESS}` from one whose run is over",
+            )
             return
         github.remove_label(args.repo, args.number, IMPLEMENT)
     except SystemExit:
         # not admitted, so no later job would free the spec
-        github.remove_label(args.repo, args.number, TAKEN)
+        github.remove_label(args.repo, args.number, IN_PROGRESS)
         raise
     github.write_outputs(admitted="true")
     tickets = github.sub_issues(args.repo, args.number)
@@ -79,7 +83,7 @@ def admit(args):
 
 
 def finish(args):
-    github.remove_label(args.repo, args.number, TAKEN)
+    github.remove_label(args.repo, args.number, IN_PROGRESS)
     if args.result != "success":
         github.comment(
             args.repo,

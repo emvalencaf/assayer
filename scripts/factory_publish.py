@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 import factory_github as github
-from factory_github import DELIVERED, HANDOFF
+from factory_github import HANDOFF
 
 FINAL = ("done", "wontfix")
 STATUSES = ("pending", "done", "skipped", "wontfix")
@@ -111,8 +111,7 @@ def push(args, pull, head):
 
 
 def body_of(args, pull, statuses, complete, report):
-    earlier = DELIVERED.search((pull or {}).get("body") or "")
-    delivered = {int(n) for n in earlier["tickets"].split(",") if n} if earlier else set()
+    delivered, _ = github.read_delivered((pull or {}).get("body") or "") or (set(), False)
     delivered |= {
         number
         for number, ticket in report["tickets"].items()
@@ -126,11 +125,7 @@ def body_of(args, pull, statuses, complete, report):
     spec = f"Spec: #{args.number}"
     if not written.endswith(spec):
         written += f"\n\n{spec}"
-    tickets = ",".join(map(str, sorted(delivered)))
-    return (
-        f"{written}\n\n<!-- factory-delivered tickets={tickets} "
-        f"complete={'true' if complete else 'false'} -->\n"
-    )
+    return f"{written}\n\n{github.delivered_marker(delivered, complete)}\n"
 
 
 def deliver(args):
@@ -249,8 +244,8 @@ def main():
     added.add_argument("--timeout", type=int, default=1500)
     added.add_argument("--interval", type=int, default=30)
     command("ready", ready, "pr")
-    facts = ("owner", "agent", "publish", "why", "delivered", "pr", "ci", "ready", "run-url")
-    added = command("report", report_on_spec, *facts)
+    flags = ("owner", "agent", "publish", "why", "delivered", "pr", "ci", "ready", "run-url")
+    added = command("report", report_on_spec, *flags)
     added.add_argument("--number", required=True, type=int)
     added.add_argument("--package", required=True, type=Path)
 

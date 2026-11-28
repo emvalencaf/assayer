@@ -14,7 +14,6 @@ import os
 import re
 
 import factory_github as github
-from factory_github import DELIVERED
 
 
 def close(repo, number):
@@ -32,12 +31,12 @@ def main():
     args = parser.parse_args()
 
     branch = re.fullmatch(github.branch_of(r"(\d+)"), args.branch)
-    found = DELIVERED.search(os.environ.get("PR_BODY", ""))
+    found = github.read_delivered(os.environ.get("PR_BODY", ""))
     if not branch or not found:
         print("factory_close: not a pull request of the factory")
         return
     spec = int(branch[1])
-    delivered = {int(n) for n in found["tickets"].split(",") if n}
+    delivered, complete = found
 
     tickets = github.sub_issues(args.repo, spec)
     left = []
@@ -49,7 +48,7 @@ def main():
             close(args.repo, ticket["number"])
         else:
             left.append(ticket["number"])
-    if not left and (tickets or found["complete"] == "true"):
+    if not left and (tickets or complete):
         github.comment(args.repo, spec, f"Delivered by #{args.pr}.")
         close(args.repo, spec)
 

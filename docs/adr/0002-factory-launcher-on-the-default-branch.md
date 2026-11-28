@@ -1,0 +1,3 @@
+# The factory is started by a launcher on `master` that calls `development`
+
+GitHub runs the workflows of the default branch for issue events, and `master` only changes at a release. `implement.yml` therefore holds only the trigger, the permissions and a call to `implement-run.yml@development` with `secrets: inherit`, so that the factory changes through pull requests into `development`. The price: whatever reaches `development` runs with those secrets before any release, and a new permission or another repository name still changes the launcher, since the permissions are listed there to keep them minimal and a call at a ref cannot be written with expressions.

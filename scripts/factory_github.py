@@ -11,22 +11,32 @@ import sys
 from urllib.parse import quote
 
 IMPLEMENT = "ai-sdlc:implement"
-TAKEN = "ai-sdlc:in-progress"
+IN_PROGRESS = "ai-sdlc:in-progress"
 # the author of the comments the workflows post with their own token
 BOT = "github-actions[bot]"
 # what follows it in a factory comment is the handoff for the next session
 HANDOFF = "<!-- factory-handoff -->"
 # in the body of the factory's pull request: what its merge closes
-DELIVERED = re.compile(
-    r"<!-- factory-delivered tickets=(?P<tickets>[\d,]*)"
-    r" complete=(?P<complete>\w+) -->"
-)
+DELIVERED = re.compile(r"<!-- factory-delivered tickets=([\d,]*) complete=(\w+) -->")
 # a comment of GitHub is refused above 65536 characters
 COMMENT_LENGTH = 60000
 
 
 def branch_of(number):
     return f"feat/factory-spec-{number}"
+
+
+def delivered_marker(tickets, complete):
+    listed = ",".join(map(str, sorted(tickets)))
+    return f"<!-- factory-delivered tickets={listed} complete={'true' if complete else 'false'} -->"
+
+
+def read_delivered(body):
+    """The delivered tickets and whether the spec is complete, or None without a marker."""
+    found = DELIVERED.search(body)
+    if not found:
+        return None
+    return {int(number) for number in found[1].split(",") if number}, found[2] == "true"
 
 
 def skill_of(tickets):

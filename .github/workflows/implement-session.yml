@@ -1,8 +1,7 @@
 name: Implement session
 
-# The agent and the publication of what it did, in separate jobs: the agent has a shell, so
-# the job that holds the maintainer's token starts on a clean runner and runs nothing the
-# agent left. Only the package the checks let through goes from one to the other.
+# The agent and the publication of what it did, in separate jobs. Why, and why the agent
+# keeps a shell: docs/adr/0003-factory-agent-and-publication-in-separate-jobs.md
 on:
   workflow_call:
 
@@ -96,7 +95,6 @@ jobs:
           show_full_output: false
           settings: |
             {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
-          # A shell, writes and the network stay open; restricting the network is #89.
           claude_args: |
             --model sonnet
             --permission-mode default
