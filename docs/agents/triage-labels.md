@@ -24,9 +24,9 @@ These hand a spec to the software factory. They are separate from the triage rol
 | `ai-sdlc:implement`    | The factory may implement this spec             | The maintainer only         |
 | `ai-sdlc:in-progress`  | The factory has taken it: leave the issue alone | The factory workflow        |
 
-Never apply or remove an `ai-sdlc:*` label. Local agents use the maintainer's `gh` account,
-so the factory cannot tell an agent from the maintainer: this instruction is the only
-barrier. When a spec looks ready for the factory, say so and let the maintainer label it.
+Never apply or remove an `ai-sdlc:*` label. When a spec looks ready for the factory,
+say so and let the maintainer label it.
 
-When the factory acts on these labels is in
+The workflow that acts on these labels is not built yet. Why only the maintainer may
+apply them, and what the factory will do with them, is in
 [the software factory design](../software-factory.md#handing-a-spec-to-the-factory).

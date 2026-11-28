@@ -123,8 +123,8 @@ The vendored `retro` skill is not edited.
 
 ## Handing a spec to the factory
 
-**The workflow that carries out these rules is not built yet:** the labels exist, and
-applying them starts nothing.
+**The workflow that carries out these rules is not built yet:** the labels
+exist, and applying them starts nothing.
 
 Manual work is the default. The labels, and who applies each, are in
 [docs/agents/triage-labels.md](agents/triage-labels.md#factory-labels).
@@ -132,19 +132,21 @@ Manual work is the default. The labels, and who applies each, are in
 - The factory acts only on an issue labelled `spec`, `ready-for-agent` and
   `ai-sdlc:implement`.
 - On an issue without `spec`, nothing happens, with no comment.
-- A spec that gets `ai-sdlc:implement` without the other conditions loses that label and
+- A spec labelled when the conditions are not met loses `ai-sdlc:implement` and
   gets a comment with the reason.
 - The label goes on the spec. Its tickets get no `ai-sdlc:*` label.
-- The workflow checks that the maintainer applied `ai-sdlc:implement`. Local agents use the
-  maintainer's `gh` account, so the check cannot tell them apart: agents are instructed
-  never to apply or remove `ai-sdlc:*` labels. This is an instruction, not a technical
-  barrier.
-- On start, the workflow replaces `ai-sdlc:implement` with `ai-sdlc:in-progress`. It
-  removes `ai-sdlc:in-progress` when it ends, on success or failure; a failure also gets a
-  comment. To run again, the maintainer applies `ai-sdlc:implement` again.
+- The workflow checks that the maintainer applied `ai-sdlc:implement`. Local
+  agents use the maintainer's `gh` account, so the check cannot tell them apart:
+  agents are instructed never to apply or remove `ai-sdlc:*` labels. This is an
+  instruction, not a technical barrier.
+- On start, the workflow replaces `ai-sdlc:implement` with
+  `ai-sdlc:in-progress`. It removes `ai-sdlc:in-progress` when it ends, on
+  success or failure; a failure also gets a comment. To run again, the
+  maintainer applies `ai-sdlc:implement` again.
 
-Triage stays manual, because it is where the maintainer decides how something will be
-built. Review, documentation and retro start from pull request events, with no label.
+Triage stays manual, because it is where the maintainer decides how something
+will be built. Review, documentation and retro start from pull request events,
+with no label.
 
 ## Tasks
 
