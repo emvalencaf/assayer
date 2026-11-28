@@ -129,12 +129,19 @@ A failed run is not retried automatically: the maintainer re-runs it.
 4. Documentation task; remove the pre-commit wiki update only after its first good run.
 5. Retro task.
 
+## Verified on a real run
+
+The first review run (pull request #76) showed that:
+
+- the transcript is at `~/.claude/projects/<project>/<session_id>.jsonl`, and each subagent
+  adds a `.jsonl` and a `.meta.json` under `<session_id>/subagents/`;
+- the default `GITHUB_TOKEN`, with `pull-requests: write` and no Claude GitHub App, posts
+  the comment;
+- the agent and its subagents ran on Sonnet, used only `Read`, `Grep`, `Glob` and `Agent`,
+  and read the PR's copies in `.claude-pr/`.
+
 ## To verify while building
 
-- On a real review run: the transcripts under `~/.claude/projects/`, subagents included,
-  and posting the comment with the default `GITHUB_TOKEN` and no Claude GitHub App.
-  `execution_file` alone is not the transcript to keep.
-- The runner sees only committed skills.
 - A PR opened with the default `GITHUB_TOKEN` does not start CI; the documentation task
   needs an identity whose PRs do.
 - Whether skills marked `disable-model-invocation` (`retro`) run from the action's prompt.
