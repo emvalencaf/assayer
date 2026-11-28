@@ -1,7 +1,8 @@
 # Software factory
 
 Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
-protection of `master` and `development`, and the comment lint.
+protection of `master` and `development`, the comment lint, the draft pull request hook
+and the review task.
 
 ## Services
 
@@ -22,8 +23,15 @@ stored as the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 Runners are disposable, so every agent run saves its transcript to the private repository
 `emvalencaf/assayer-runs`. The `assayer` repository stays public.
 
-- Saved by a step after the agent, with `if: always()`, so failed runs are kept.
-- Path: `<task>/<date>-<run_id>-<session_id>.jsonl`.
+- Saved by a step after the agent, with `if: always()`, so failed runs are kept. Every
+  task uses `.github/actions/save-transcript` (`scripts/save_transcripts.py`).
+- Path: `<task>/<date>-<run_id>-<session_id>.jsonl`, with subagent transcripts under
+  `<task>/<date>-<run_id>-<session_id>/subagents/`.
+- Read from `~/.claude/projects/` on the runner. The action's `session_id` output is empty
+  when a run fails, so the id comes from the file name.
+- The job fails when the agent ran and its transcript cannot be saved.
+- GitHub's SSH host keys are fetched over HTTPS before the push, so that ssh never
+  trusts a host on first use.
 - Written with a deploy key that can only write to `assayer-runs` and is given only to that
   step. The retro task reads with a read-only credential.
 - `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
@@ -39,6 +47,8 @@ Runners are disposable, so every agent run saves its transcript to the private r
 - Agent runs start only for the maintainer's actions on branches of this repository.
   Fork PRs receive no secrets and get the deterministic checks only.
 - Bots allowed to trigger a run are listed by name, never `*`.
+- In a job that receives a secret, every third-party action is pinned to a commit SHA,
+  and the agent gets only the tools its task needs.
 
 ## Comment lint
 
@@ -56,13 +66,32 @@ The vendored `retro` skill is not edited.
 
 ### Review
 
-- **Trigger:** the maintainer opens or updates a PR into `development`; also the
-  documentation task's PR.
-- **Does:** runs `code-review`, including the comment criterion. Reads the diff and the
-  ticket; writes PR comments.
+`.github/workflows/review.yml`. Informative: not a required check.
+
+- **Trigger:** the maintainer opens, reopens or marks ready a PR into `development`;
+  later, also the documentation task's PR. Drafts are skipped, and a push alone starts
+  nothing.
+- **Files:** the PR must change code, configuration or `docs/adr/`. Markdown elsewhere
+  (skills included), `.wiki/` and `LICENSE` alone start no review. The filter applies to
+  the whole PR, and a review reads the whole diff.
+- **Does:** runs `code-review`, including the comment criterion, against the PR base.
+  The spec is every issue of this repository cited in the PR or its commits and written
+  by the owner or a collaborator; with none, only the Standards axis runs.
+- **Writes:** one PR comment per run, naming the reviewed commit. No inline comments.
+- **Agent limits:** reads files and starts subagents; no shell, no writes, no network.
+  Plain steps prepare the diff and the spec, and post the answer. An answer that looks
+  like it holds a credential is not posted.
+- **Model and time:** Sonnet, subagents included; 15 minutes for the agent, 20 for the job,
+  so that there is time left to save the transcript.
+- **Which version of the repository:** the PR's own, except `.claude/`, `CLAUDE.md` and
+  `AGENTS.md`, which the action takes from the base branch; the agent reviews against the
+  PR's copies of the last two, which the action keeps in `.claude-pr/`. The skill text in
+  `.agents/` and the other standards come from the PR.
 - **Triggers next:** nothing.
 - **Human re-enters:** before merging.
-- **No duplicate work:** a new push cancels the run in progress for the same PR.
+- **No duplicate work:** one review each time a PR becomes ready. For another one, the
+  maintainer turns the PR back into a draft and marks it ready, which cancels a run still
+  in progress. The concurrency group is on the job, so that a skipped run cancels nothing.
 
 ### Documentation
 
@@ -101,15 +130,25 @@ A failed run is not retried automatically: the maintainer re-runs it.
 1. Done: `master` and `development` protected by `scripts/protect-master.sh` (PRs only, CI checks required, 0
    required approvals, since a solo maintainer cannot approve their own PR).
 2. Done: comment lint.
-3. Review task.
+3. Done: review task.
 4. Documentation task; remove the pre-commit wiki update only after its first good run.
 5. Retro task.
 
+## Verified on a real run
+
+The first review run (pull request #76) showed that:
+
+- the transcript is at `~/.claude/projects/<project>/<session_id>.jsonl`, and each
+  subagent adds a `.jsonl` and a `.meta.json` under `<session_id>/subagents/`;
+- the default `GITHUB_TOKEN`, with `pull-requests: write` and no Claude GitHub App,
+  posts the comment;
+- the agent and its subagents ran on Sonnet, used only `Read`, `Grep`, `Glob` and
+  `Agent`, and read the PR's copies in `.claude-pr/`.
+
 ## To verify while building
 
-- Where the runner writes the full transcript, and whether `execution_file` is enough.
-- The runner sees only committed skills.
 - A PR opened with the default `GITHUB_TOKEN` does not start CI; the documentation task
   needs an identity whose PRs do.
 - Whether skills marked `disable-model-invocation` (`retro`) run from the action's prompt.
-- Anthropic's consumer terms on automated use of a subscription (not checked).
+- Anthropic's consumer terms on automated use of a subscription were checked by the
+  maintainer, who found this use allowed (#72).
