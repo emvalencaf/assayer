@@ -11,11 +11,6 @@
     deterministic metrics and LLM-as-Judge.
     <br />
     <a href="https://github.com/emvalencaf/assayer/blob/master/CONTRIBUTING.md"><strong>Explore the docs »</strong></a>
-    <br />
-    <br />
-    <a href="https://github.com/emvalencaf/assayer/issues/new">Report Bug</a>
-    &middot;
-    <a href="https://github.com/emvalencaf/assayer/issues/new">Request Feature</a>
   </p>
 </div>
 
@@ -447,7 +442,11 @@ See the [open issues](https://github.com/emvalencaf/assayer/issues) for proposed
 
 ## Contributing
 
-Contributions follow the branch strategy and commit convention in
+The source is public, but the project does not take outside contributions: only
+repository collaborators can open issues, comment on them or open pull requests. You
+are free to fork it under the [license](LICENSE).
+
+Collaborators follow the branch strategy and commit convention in
 [CONTRIBUTING.md](https://github.com/emvalencaf/assayer/blob/master/CONTRIBUTING.md): cut a branch from `development`, commit as
 `tag(subject/subsubject): summary`, and open a pull request into `development`.
 Coding and documentation rules are in [CODE_STANDARDS.md](https://github.com/emvalencaf/assayer/blob/master/CODE_STANDARDS.md).

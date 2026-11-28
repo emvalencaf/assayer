@@ -17,4 +17,4 @@ elif ! git show-ref --quiet refs/heads/development; then
   echo "created branch: development"
 fi
 
-echo "done. Next: protect master (see scripts/protect-master.sh)."
+echo "done. Next: protect master and development (see scripts/protect-master.sh)."
