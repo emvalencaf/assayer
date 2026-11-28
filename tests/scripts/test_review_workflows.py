@@ -3,6 +3,7 @@
 import json
 import re
 import runpy
+import subprocess
 import sys
 from pathlib import Path
 
@@ -170,3 +171,53 @@ def test_a_prompt_by_the_classification_starts_the_prompt_review(monkeypatch):
 
     for path in [*tracked, "AGENTS.md", "CLAUDE.md"]:
         assert starts("prompt", path) == (review_of(path, set()) == "prompt"), path
+
+
+@pytest.mark.parametrize("review", WORKFLOWS)
+def test_a_withheld_comment_is_not_posted_and_the_step_succeeds(review, tmp_path):
+    post = step(review, "Post the review")["run"]
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("uv", "gh"):
+        tool = tools / name
+        tool.write_text(f"#!/bin/sh\necho {name} >> '{tmp_path}/calls'\n")
+        tool.chmod(0o755)
+    env = {"PATH": f"{tools}:/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path)}
+    env |= {"HEAD": "abc", "NUMBER": "1", "GITHUB_REPOSITORY": "o/r"}
+
+    subprocess.run(["bash", "-eo", "pipefail", "-c", post], env=env, check=True)
+
+    assert (tmp_path / "calls").read_text().split() == ["uv"]
+
+
+def uses_of_the_subscription_token(node, path=()):
+    """Where a workflow or action reads the subscription token, or every secret at once."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from uses_of_the_subscription_token(value, (*path, key))
+    elif isinstance(node, list):
+        for item in node:
+            name = item.get("id", item.get("name")) if isinstance(item, dict) else None
+            yield from uses_of_the_subscription_token(item, (*path, name))
+    elif re.search(
+        r"secrets\s*(\.\s*claude_code_oauth_token|\[)|toJSON\(\s*secrets|^inherit$", str(node), re.I
+    ):
+        yield path
+
+
+def test_only_the_agent_steps_get_the_subscription_token():
+    files = [
+        found
+        for folder in ("workflows", "actions", "assayer-runs")
+        for found in (ROOT / ".github" / folder).rglob("*.y*ml")
+    ]
+    uses = {
+        (file.name, *path)
+        for file in files
+        for path in uses_of_the_subscription_token(yaml.safe_load(file.read_text()))
+    }
+
+    assert uses == {
+        (name, "jobs", job_id, "steps", "agent", "with", "claude_code_oauth_token")
+        for name, job_id in (("review.yml", "review"), ("prompt-review.yml", "prompt-review"))
+    }

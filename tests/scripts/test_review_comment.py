@@ -82,12 +82,12 @@ def test_an_answer_without_the_expected_sections_is_refused(compose, answer, spe
     ],
     ids=["subscription-token", "github-token", "github-app-token", "private-key"],
 )
-def test_an_answer_that_looks_like_it_holds_a_credential_is_refused(compose, secret):
-    done, out = compose(f"{BOTH}\n\n{secret}")
+@pytest.mark.parametrize("answer", [BOTH, "Here it is:"], ids=["with-sections", "without-sections"])
+def test_an_answer_with_a_credential_is_withheld_and_nothing_tells(compose, answer, secret):
+    done, out = compose(f"{answer}\n\n{secret}")
 
-    assert done.returncode == 1
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert not out.exists()
-    assert secret not in done.stdout + done.stderr
 
 
 @pytest.mark.parametrize(

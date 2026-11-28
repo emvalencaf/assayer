@@ -1,7 +1,8 @@
 name: Save agent transcript
 description: >-
   Push the transcripts of this run to emvalencaf/assayer-runs. Run it after the agent
-  step with always(). Needs uv and a checkout of this repository.
+  step with always(). Needs uv and a checkout of this repository. Secrets found are
+  redacted before the push, which then carries an alert record.
 
 inputs:
   task:
@@ -24,6 +25,7 @@ runs:
         TASK: ${{ inputs.task }}
         RUN_ID: ${{ github.run_id }}
         EXECUTION_FILE: ${{ inputs.execution-file }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
@@ -35,4 +37,5 @@ runs:
           --run-id "$RUN_ID" \
           --remote git@github.com:emvalencaf/assayer-runs.git \
           --known-hosts "$RUNNER_TEMP/known_hosts" \
-          --execution-file "$EXECUTION_FILE"
+          --execution-file "$EXECUTION_FILE" \
+          --run-url "$RUN_URL"

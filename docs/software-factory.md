@@ -37,6 +37,47 @@ Runners are disposable, so every agent run saves its transcript to the private r
 - `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
   public repository are public.
 
+## Secrets in a run
+
+`scripts/secret_detector.py` finds credential formats (subscription token, GitHub token,
+private key), whether or not the value is ours, and the exact values a step already holds,
+also as they appear inside JSON. No step gets a secret in order to detect it.
+
+- **Saving step:** examines the main transcript, the subagent transcripts and their
+  metadata, and the agent's execution file and answer. It compares the deploy key and the
+  job's `GITHUB_TOKEN` by value. The subscription token is found by its format only, since
+  no step but the agent's receives it. It runs when the agent step failed or was cancelled.
+- **On a finding:** what is pushed holds `[REDACTED: <name or format>]` in place of the
+  value. The same push adds `alerts/<date>-<run_id>-<task>-<hash>.md`, naming the task,
+  the run, what was found and in which file, never the value.
+- **Nothing public:** the job succeeds and says nothing about the finding, and a review
+  comment whose answer holds a credential format is not posted. A failed push still fails
+  the job. No public job or issue reports a leak, which would announce it.
+- **Alert:** a push under `alerts/` starts a workflow in `assayer-runs` that opens an issue
+  there, mentioning the maintainer, with how to revoke and replace the credentials. It
+  uses that repository's `GITHUB_TOKEN` and revokes nothing by itself. The email depends
+  on notifications for mentions being on in the maintainer's account.
+- **Limits:** it does not detect the use of a stolen token outside GitHub, a value encoded
+  or split to disguise it, or the subscription token without its prefix. A missing review
+  comment shows an attentive observer that something was withheld. Whoever holds the
+  deploy key could change the alert workflow. The alert arrives when the run ends.
+
+The source of the alert workflow is `.github/assayer-runs/secret-alert.yml`. After
+changing it, copy it again from the repository root, with a token that has the `workflow`
+scope (`gh auth refresh -s workflow`):
+
+```bash
+target=repos/emvalencaf/assayer-runs/contents/.github/workflows/secret-alert.yml
+# empty on the first copy, when the file is not there yet
+sha=$(gh api "$target" --jq .sha 2>/dev/null) || sha=
+# stops here if the source cannot be read, instead of copying an empty file
+content=$(base64 -w0 .github/assayer-runs/secret-alert.yml) &&
+  gh api -X PUT "$target" -f message="Update the secret alert workflow" \
+    -f content="$content" ${sha:+-f sha="$sha"}
+# no output means the copy is identical
+gh api "$target" --jq .content | base64 -d | diff - .github/assayer-runs/secret-alert.yml
+```
+
 ## Prompts
 
 Each agent task's prompt is a file, `.github/prompts/<task>.md`, not text inside its
@@ -115,7 +156,7 @@ Two reviews, each with its own workflow, run and comment: the code review
   comments.
 - **Agent limits:** reads files; no shell, no writes, no network. Only the code review
   starts subagents. Plain steps prepare the diff and the spec, and post the answer. An
-  answer that looks like it holds a credential is not posted.
+  answer that holds a credential format is not posted (see "Secrets in a run").
 - **Model and time:** Sonnet, subagents included; 15 minutes for the agent, 20 for the job,
   so that there is time left to save the transcript.
 - **Which version of the repository:** the PR's own, except `.claude/`, `CLAUDE.md` and
