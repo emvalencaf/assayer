@@ -1,5 +1,6 @@
 """The two review workflows: same access conditions, and the files that start each one."""
 
+import json
 import re
 import runpy
 import sys
@@ -71,6 +72,28 @@ def test_the_agent_can_only_read_and_the_prompt_review_has_no_subagents(review, 
 
     assert f"--tools {tools}" in arguments
     assert ("--allowedTools Agent" in arguments) == (review == "code")
+
+
+# access() leaves `settings` out of the comparison, so each value is spelled out here
+@pytest.mark.parametrize(
+    "review, settings",
+    [
+        (
+            "code",
+            {
+                "env": {
+                    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+                    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+                }
+            },
+        ),
+        ("prompt", None),
+    ],
+)
+def test_the_agent_settings_hold_nothing_but_the_subagent_variables(review, settings):
+    found = step(review, "agent")["with"].get("settings")
+
+    assert (json.loads(found) if found else None) == settings
 
 
 @pytest.mark.parametrize("review, task", TASKS.items())
