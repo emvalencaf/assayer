@@ -70,9 +70,12 @@ scope (`gh auth refresh -s workflow`):
 target=repos/emvalencaf/assayer-runs/contents/.github/workflows/secret-alert.yml
 # empty on the first copy, when the file is not there yet
 sha=$(gh api "$target" --jq .sha 2>/dev/null) || sha=
-gh api -X PUT "$target" -f message="Update the secret alert workflow" \
-  -f content="$(base64 -w0 .github/assayer-runs/secret-alert.yml)" \
-  ${sha:+-f sha="$sha"}
+# stops here if the source cannot be read, instead of copying an empty file
+content=$(base64 -w0 .github/assayer-runs/secret-alert.yml) &&
+  gh api -X PUT "$target" -f message="Update the secret alert workflow" \
+    -f content="$content" ${sha:+-f sha="$sha"}
+# no output means the copy is identical
+gh api "$target" --jq .content | base64 -d | diff - .github/assayer-runs/secret-alert.yml
 ```
 
 ## Prompts
