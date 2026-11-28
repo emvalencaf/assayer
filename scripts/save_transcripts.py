@@ -170,12 +170,12 @@ def main():
                 env |= {f"GIT_{role}_NAME": AUTHOR_NAME, f"GIT_{role}_EMAIL": AUTHOR_EMAIL}
             git("commit", "-q", "-m", f"{args.task}: run {args.run_id}", cwd=clone, env=env)
             push(clone, env)
-            done = f"save_transcripts: saved {len(sessions)} session(s)"
+            message = f"save_transcripts: saved {len(sessions)} session(s)"
         else:
-            done = "save_transcripts: already saved"
+            message = "save_transcripts: already saved"
     if not sessions:
         sys.exit(missing)
-    print(done)
+    print(message)
 
 
 if __name__ == "__main__":

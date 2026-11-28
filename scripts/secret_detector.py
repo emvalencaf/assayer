@@ -8,15 +8,20 @@ split to disguise it is not found.
 import json
 import re
 
-KEY_END = r"END [A-Z ]*PRIVATE KEY(?:-----)?"
+KEY_BEGIN = r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
+KEY_END = r"-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
+# the rest of a JSON string: it stops before a quote, escaped or not, so the JSON stays valid
+REST_OF_STRING = r'(?:[^"\\]|\\+[^"\\])*'
 FORMATS = {
     "subscription token format": r"sk-ant-[A-Za-z0-9_-]{20,}",
-    "GitHub token format": r"gh[a-z]_[A-Za-z0-9_.-]{30,}",
-    # up to the end marker within the same JSON string; without one, what looks like the body
-    "private key format": (
-        r"(?:-----)?BEGIN [A-Z ]*PRIVATE KEY(?:-----)?"
-        rf'(?:[^"]{{0,20000}}?{KEY_END}|(?:[A-Za-z0-9+/=\s-]|\\+[nrt/])*)'
+    # a body without underscores, or an app token, so that long identifiers do not match
+    "GitHub token format": (
+        r"github_pat_[A-Za-z0-9_]{30,}"
+        r"|gh[a-z]_(?:(?:[0-9]+_|(?=eyJ))[A-Za-z0-9_.-]{30,}"
+        r"|[A-Za-z0-9]{30,}(?:\.[A-Za-z0-9_-]+)*)"
     ),
+    # up to the end marker; a cut key takes everything after its header with it
+    "private key format": rf'{KEY_BEGIN}(?:[^"]{{0,20000}}?{KEY_END}|{REST_OF_STRING})',
 }
 # shorter lines of a multi-line value are too common to be told apart from other text
 LINE_LENGTH = 16

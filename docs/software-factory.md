@@ -68,9 +68,11 @@ scope (`gh auth refresh -s workflow`):
 
 ```bash
 target=repos/emvalencaf/assayer-runs/contents/.github/workflows/secret-alert.yml
+# empty on the first copy, when the file is not there yet
+sha=$(gh api "$target" --jq .sha 2>/dev/null) || sha=
 gh api -X PUT "$target" -f message="Update the secret alert workflow" \
   -f content="$(base64 -w0 .github/assayer-runs/secret-alert.yml)" \
-  -f sha="$(gh api "$target" --jq .sha 2>/dev/null || true)"
+  ${sha:+-f sha="$sha"}
 ```
 
 ## Prompts

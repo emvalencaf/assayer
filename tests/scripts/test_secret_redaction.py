@@ -218,3 +218,63 @@ def test_no_tracked_file_matches_the_detector(monkeypatch):
     ):
         if name and (root / name).is_file():
             assert not redact((root / name).read_text(errors="replace"))[1], name
+
+
+# a key that is not ours, so that only its format can find it
+OTHER_BODY = "MIIEfake" + "C" * 56
+OTHER_BEGIN = f"{DASHES}BEGIN RSA " + f"PRIVATE KEY{DASHES}"
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        f"1:{OTHER_BEGIN}\n2:{OTHER_BODY}\n",
+        f"{OTHER_BEGIN}\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0F\n\n{OTHER_BODY}",
+    ],
+    ids=["grep-prefixes", "encrypted"],
+)
+def test_a_cut_key_that_is_not_ours_leaves_no_body_behind(save, runs, read):
+    result = save(main=read)
+
+    assert result.returncode == 0, result.stderr
+    saved = pushed(runs)[PLACES["main transcript"]]
+    assert json.loads(saved)["content"] == "[REDACTED: private key format]" or (
+        json.loads(saved)["content"] == "1:[REDACTED: private key format]"
+    )
+
+
+def test_a_fine_grained_github_token_is_redacted(save, runs):
+    token = "github" + "_pat_" + "D" * 22 + "_" + "E" * 59
+
+    assert save(main=f"before {token} after").returncode == 0
+
+    saved = pushed(runs)[PLACES["main transcript"]]
+    assert json.loads(saved)["content"] == "before [REDACTED: GitHub token format] after"
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["gh" + "p_" + "F" * 36, "gh" + "s_" + "eyJ" + "G" * 40 + ".H_H-H." + "I" * 20],
+    ids=["after-a-newline", "app-token-without-an-id"],
+)
+def test_a_github_token_is_redacted_whole(save, runs, token):
+    assert save(main=f"line\n{token} after").returncode == 0
+
+    saved = pushed(runs)[PLACES["main transcript"]]
+    assert json.loads(saved)["content"] == "line\n[REDACTED: GitHub token format] after"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "test_the_right_files_are_read_by_each_review_of_a_pull_request",
+        "syntax_highlight_of_the_code_blocks_in_the_rendered_page",
+        "the BEGIN OPENSSH PRIVATE " + "KEY header is what the detector looks for",
+    ],
+    ids=["right", "highlight", "header-mentioned"],
+)
+def test_ordinary_text_is_not_a_finding(save, runs, text):
+    assert save(main=text).returncode == 0
+
+    assert pushed(runs)[PLACES["main transcript"]] == line(text)
+    assert not alerts(runs)
