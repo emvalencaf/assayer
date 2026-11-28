@@ -13,14 +13,14 @@
 - Prompt review: a `prompt-review` skill reviews changes to prompts (agent instructions and the repository's own skills) by their own criteria, and `.github/prompts/prompt-review.md` runs it in CI (`.github/workflows/prompt-review.yml`), one comment per ready pull request. `scripts/prepare_review.py` splits the diff, so the code review no longer reads prompts, third-party skills, skill symlinks or `skills-lock.json`, and no longer starts for them alone (#80).
 - Agent prompts are files in `.github/prompts/`, loaded by `scripts/load_prompt.py` from the stable branch (`development` for now), not from the pull request under review.
 
-### Fixed
-- The `pre-commit` hook now checks renamed files under their new name (#69). It listed staged files with `--diff-filter=ACM`, so a rename, edited or not, skipped the Unicode check, ruff, the comment lint and the wiki-update trigger, and a rename-only commit ran nothing. It lists them with `--no-renames`, so the result no longer depends on `diff.renames`; deleted files and old names are still left out.
-
 ### Changed
 - Only collaborators can open issues, comment or open pull requests; README and CONTRIBUTING say so.
 - `master` and `development` are protected: pull requests only, with every CI check required (`scripts/protect-master.sh`).
 - The software factory design records where agent session transcripts are saved: a private repository (`docs/software-factory.md`).
 - Third-party skills are updated: `software-factory` is added, `ask-matt` and `setup-matt-pocock-skills` are removed (`ask-harness` and `setup-project-harness` cover them), and skills that start sub-agents give them a fresh context.
+
+### Fixed
+- The `pre-commit` hook checks renamed files under their new name (#69); a rename-only commit ran nothing.
 
 ## [0.1.1] - 2026-10-17
 
