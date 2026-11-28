@@ -27,7 +27,6 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        # GitHub's host keys, over HTTPS, so that ssh never trusts on first use
         curl --fail --silent --show-error --header "Authorization: Bearer $GITHUB_TOKEN" \
           https://api.github.com/meta |
           jq -r '.ssh_keys[] | "github.com \(.)"' > "$RUNNER_TEMP/known_hosts"

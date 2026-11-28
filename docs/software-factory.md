@@ -30,6 +30,8 @@ Runners are disposable, so every agent run saves its transcript to the private r
 - Read from `~/.claude/projects/` on the runner. The action's `session_id` output is empty
   when a run fails, so the id comes from the file name.
 - The job fails when the agent ran and its transcript cannot be saved.
+- GitHub's SSH host keys are fetched over HTTPS before the push, so that ssh never trusts a
+  host on first use.
 - Written with a deploy key that can only write to `assayer-runs` and is given only to that
   step. The retro task reads with a read-only credential.
 - `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
@@ -75,14 +77,16 @@ The vendored `retro` skill is not edited.
 - **Agent limits:** reads files and starts subagents; no shell, no writes, no network.
   Plain steps prepare the diff and the spec, and post the answer. An answer that looks
   like it holds a credential is not posted.
-- **Model and time:** Sonnet, subagents included; 15 minutes for the agent, 20 for the job.
+- **Model and time:** Sonnet, subagents included; 15 minutes for the agent, 20 for the job,
+  so that there is time left to save the transcript.
 - **Which version of the repository:** the PR's own, except `.claude/`, `CLAUDE.md` and
   `AGENTS.md`, which the action takes from the base branch; the agent reviews against the
   PR's copies of the last two, which the action keeps in `.claude-pr/`. The skill text in
   `.agents/` and the other standards come from the PR.
 - **Triggers next:** nothing.
 - **Human re-enters:** before merging.
-- **No duplicate work:** a new push cancels the run in progress for the same PR.
+- **No duplicate work:** a new push cancels the run in progress for the same PR. The
+  concurrency group is on the job, so that a skipped run cancels nothing.
 
 ### Documentation
 
