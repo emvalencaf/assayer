@@ -1,7 +1,12 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """Claude Code PreToolUse hook: deny ``gh pr create`` without ``--draft``.
 
 Reads the hook input on stdin and prints a deny decision on stdout; printing nothing lets
 the tool call through. Does nothing in CI, where agent tasks open ready pull requests.
+Input it cannot read is reported with exit status 1, which does not block the call.
 """
 
 import json
@@ -23,9 +28,12 @@ PREFIXES = {
 
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
 HEREDOC = re.compile(r"<<(-?)[ \t]*\\?(['\"]?)([A-Za-z_][A-Za-z0-9_.-]*)\2")
+# The & and | of 2>&1, &>log and >|log belong to the redirection and end no command.
+REDIRECTION = re.compile(r"&?[<>]+[&|]?")
+DURATION = re.compile(r"\d+(\.\d+)?[smhd]?")
 
 
-class Shell:
+class CommandLine:
     """Just enough of the shell grammar to list the commands a command line runs."""
 
     def __init__(self, text):
@@ -58,9 +66,11 @@ class Shell:
                 end_word()
                 heredocs.append((heredoc[3], bool(heredoc[1])))
                 self.pos = heredoc.end()
+            elif redirection := REDIRECTION.match(self.text, self.pos):
+                end_word()
+                self.pos = redirection.end()
             elif char == "#" and word is None:
-                newline = self.text.find("\n", self.pos)
-                self.pos = len(self.text) if newline < 0 else newline
+                self.pos = self.find_or_end("\n")
             elif char in " \t":
                 end_word()
                 self.pos += 1
@@ -76,18 +86,21 @@ class Shell:
                 end_command()
                 self.pos += 1
             else:
-                word = (word or "") + self.read(char)
+                word = (word or "") + self.read_part(char)
         end_command()
 
-    def read(self, char):
-        """Consume one quoted string, escape, substitution or plain character."""
+    def find_or_end(self, char):
+        found = self.text.find(char, self.pos)
+        return len(self.text) if found < 0 else found
+
+    def read_part(self, char):
+        """Consume one quoted string, escape, substitution or character of a word."""
         self.pos += 1
         if char == "\\":
             self.pos += 1
             return self.text[self.pos - 1 : self.pos]
         if char == "'":
-            end = self.text.find("'", self.pos)
-            end = len(self.text) if end < 0 else end
+            end = self.find_or_end("'")
             quoted, self.pos = self.text[self.pos : end], end + 1
             return quoted
         if char == '"':
@@ -95,7 +108,7 @@ class Shell:
             while self.pos < len(self.text) and self.text[self.pos] != '"':
                 inner = self.text[self.pos]
                 if inner in "\\`" or self.text.startswith("$(", self.pos):
-                    quoted += self.read(inner)
+                    quoted += self.read_part(inner)
                 else:
                     quoted += inner
                     self.pos += 1
@@ -114,8 +127,7 @@ class Shell:
         """Step over the bodies of the heredocs opened on the line that just ended."""
         for delimiter, indented in heredocs:
             while self.pos < len(self.text):
-                newline = self.text.find("\n", self.pos)
-                end = len(self.text) if newline < 0 else newline
+                end = self.find_or_end("\n")
                 line, self.pos = self.text[self.pos : end], end + 1
                 if (line.lstrip("\t") if indented else line) == delimiter:
                     break
@@ -124,8 +136,14 @@ class Shell:
 
 def opens_ready_pull_request(words):
     words = list(words)
-    while words and (words[0] in PREFIXES or ASSIGNMENT.match(words[0])):
-        words.pop(0)
+    while words:
+        if words[0] == "timeout":
+            while words and not DURATION.fullmatch(words.pop(0)):
+                pass
+        elif words[0] in PREFIXES or ASSIGNMENT.match(words[0]):
+            words.pop(0)
+        else:
+            break
     if not words or words.pop(0).rsplit("/", 1)[-1] != "gh":
         return False
     for expected in (("pr",), ("create", "new")):
@@ -141,8 +159,8 @@ def opens_ready_pull_request(words):
 def is_draft_or_help(word):
     if word in ("--draft", "--draft=true", "--help"):
         return True
-    # Short flags that take no value can be bundled, e.g. -fd.
-    return bool(re.fullmatch(r"-[defw]*d[defw]*|-h", word))
+    # Short flags that take no value may precede -d in a bundle (-fd); anything may follow.
+    return word == "-h" or bool(re.match(r"-[efw]*d", word))
 
 
 def main():
@@ -150,11 +168,11 @@ def main():
         return
     try:
         command = json.load(sys.stdin)["tool_input"]["command"]
-        shell = Shell(command)
-    except (ValueError, KeyError, TypeError, AttributeError):
-        return
-    shell.parse()
-    if any(opens_ready_pull_request(words) for words in shell.commands):
+        line = CommandLine(command)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        sys.exit(f"require_draft_pr: unreadable hook input, command not checked: {error!r}")
+    line.parse()
+    if any(opens_ready_pull_request(words) for words in line.commands):
         decision = {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",

@@ -10,7 +10,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 's=\"$CLAUDE_PROJECT_DIR/scripts/require_draft_pr.py\"; [ ! -f \"$s\" ] || exec python3 \"$s\"'"
+            "command": "bash -c 's=\"$CLAUDE_PROJECT_DIR/scripts/require_draft_pr.py\"; [ ! -f \"$s\" ] || uv run --quiet --script \"$s\" || exit 1'"
           }
         ]
       }

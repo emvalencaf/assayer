@@ -18,15 +18,16 @@ def hook_input(command):
     )
 
 
-def run_hook(command, **env):
+def run(args, payload, env, **options):
+    """Run a hook outside CI unless ``env`` says otherwise, wherever the tests run."""
     environment = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"} | env
     return subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        input=hook_input(command),
-        env=environment,
-        capture_output=True,
-        text=True,
+        args, input=payload, env=environment, capture_output=True, text=True, **options
     )
+
+
+def run_hook(command, **env):
+    return run([sys.executable, str(SCRIPT)], hook_input(command), env)
 
 
 def denial(result):
@@ -56,6 +57,12 @@ def test_a_ready_pull_request_is_denied_with_both_instructions(command):
         "gh pr new --title t --draft",
         "gh pr create --draft=true",
         "gh pr create -fd",
+        "gh pr create -dt title",
+        "gh pr create -dB development",
+        "gh pr create 2>&1 --draft",
+        "gh pr create &>log --draft",
+        "gh pr create >| log --draft",
+        "timeout 60 gh pr create --draft",
         "gh pr create --help",
     ],
 )
@@ -77,6 +84,11 @@ def test_a_draft_pull_request_passes(command):
         "echo `gh pr create`",
         "GH_PAGER= gh pr create",
         "rtk gh pr create",
+        "timeout 60 gh pr create",
+        "timeout -s KILL 5m gh pr create",
+        "gh pr create 2>&1 | tail -1",
+        "gh pr create -Bdevelopment",
+        "diff <(gh pr create) out",
         "rtk proxy gh pr create",
         "/usr/bin/gh pr create",
         "gh -R owner/repo pr create",
@@ -123,13 +135,13 @@ def test_everything_passes_in_ci():
 
 
 @pytest.mark.parametrize("payload", ["", "not json", "[]", '{"tool_input": null}'])
-def test_unexpected_input_does_not_block(payload):
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT)], input=payload, capture_output=True, text=True
-    )
+def test_unexpected_input_is_reported_without_blocking(payload):
+    result = run([sys.executable, str(SCRIPT)], payload, {})
 
-    assert result.returncode == 0, result.stderr
+    # Exit status 2 is what blocks a tool call; 1 only reports.
+    assert result.returncode == 1
     assert result.stdout == ""
+    assert "require_draft_pr" in result.stderr
 
 
 def run_registered_hook(command, project_dir):
@@ -137,15 +149,8 @@ def run_registered_hook(command, project_dir):
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     (matcher,) = [m for m in settings["hooks"]["PreToolUse"] if m["matcher"] == "Bash"]
     (hook,) = matcher["hooks"]
-    environment = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
-    return subprocess.run(
-        hook["command"],
-        shell=True,
-        input=hook_input(command),
-        env=environment | {"CLAUDE_PROJECT_DIR": str(project_dir)},
-        capture_output=True,
-        text=True,
-    )
+    env = {"CLAUDE_PROJECT_DIR": str(project_dir)}
+    return run(hook["command"], hook_input(command), env, shell=True)
 
 
 def test_the_project_settings_register_the_hook():
