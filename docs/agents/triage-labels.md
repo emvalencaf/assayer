@@ -22,11 +22,11 @@ These hand a spec to the software factory. They are separate from the triage rol
 | ---------------------- | ----------------------------------------------- | --------------------------- |
 | `spec`                 | The issue is a spec, with or without sub-issues | `/to-spec` or the maintainer |
 | `ai-sdlc:implement`    | The factory may implement this spec             | The maintainer only         |
-| `ai-sdlc:in-progress`  | The factory has taken it: leave the issue alone | The factory workflow        |
+| `ai-sdlc:in-progress`  | The factory has taken it: do not start work on this spec | The factory workflow |
 
 Never apply or remove an `ai-sdlc:*` label. When a spec looks ready for the factory,
 say so and let the maintainer label it.
 
-The workflow that acts on these labels is not built yet. Why only the maintainer may
-apply them, and what the factory will do with them, is in
+Why only the maintainer may apply them, what the factory does with them and what is left
+before it runs are in
 [the software factory design](../software-factory.md#handing-a-spec-to-the-factory).

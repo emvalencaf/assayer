@@ -76,6 +76,13 @@ def examine_execution_file(path, values):
     return findings + [(name, "the agent's answer") for name in redact(str(answer), values)[1]]
 
 
+def read_findings(path):
+    """What an earlier step of the job found, outside what this one examines."""
+    if not path or not Path(path).is_file():
+        return []
+    return [(name, where) for name, where in json.loads(Path(path).read_text())]
+
+
 def write_alert(clone, args, findings):
     """Add the record of the findings, named after its content so that it is added once."""
     lines = [f"task: {args.task}", f"run: {args.run_url or args.run_id}", ""]
@@ -137,19 +144,22 @@ def main():
     parser.add_argument("--projects", type=Path, default=Path.home() / ".claude" / "projects")
     parser.add_argument("--date", default=datetime.datetime.now(datetime.UTC).date().isoformat())
     parser.add_argument("--execution-file", help="exists when the agent ran")
+    parser.add_argument("--findings", help="a JSON list of [name, place] to add to the alert")
     parser.add_argument("--known-hosts")
     parser.add_argument("--run-url", help="named in an alert record")
     args = parser.parse_args()
 
     values = {name: os.environ.get(name, "") for name in HELD_VARIABLES}
     sessions = sorted(args.projects.glob("*/*.jsonl"))
-    findings = examine_execution_file(args.execution_file, values)
+    findings = examine_execution_file(args.execution_file, values) + read_findings(args.findings)
     ran = args.execution_file and Path(args.execution_file).is_file()
     missing = f"save_transcripts: the agent ran and left no transcript in {args.projects}"
+    # also what a job with no agent prints when it has findings to record
+    idle = "save_transcripts: the agent did not run, nothing to save"
     if not sessions and not findings:
         if ran:
             sys.exit(missing)
-        print("save_transcripts: the agent did not run, nothing to save")
+        print(idle)
         return
 
     with tempfile.TemporaryDirectory() as temporary:
@@ -173,9 +183,9 @@ def main():
             message = f"save_transcripts: saved {len(sessions)} session(s)"
         else:
             message = "save_transcripts: already saved"
-    if not sessions:
+    if not sessions and ran:
         sys.exit(missing)
-    print(message)
+    print(message if sessions else idle)
 
 
 if __name__ == "__main__":

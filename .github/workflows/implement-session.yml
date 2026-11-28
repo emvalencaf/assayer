@@ -1,0 +1,239 @@
+name: Implement session
+
+# The agent and the publication of what it did, in separate jobs. Why, and why the agent
+# keeps a shell: docs/adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  NUMBER: ${{ github.event.issue.number }}
+
+jobs:
+  prepare:
+    name: Branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      branch: ${{ steps.refs.outputs.branch }}
+      start: ${{ steps.refs.outputs.start }}
+      dev: ${{ steps.refs.outputs.dev }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: development
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - name: Choose the branch and its commits
+        id: refs
+        run: uv run --no-project scripts/factory_prepare.py refs --number "$NUMBER"
+
+  agent:
+    name: Agent
+    needs: prepare
+    # read only: this is the token the agent can use
+    permissions:
+      contents: read
+      issues: read
+    runs-on: ubuntu-latest
+    # 2 hours for the agent, and time to check, hand over and save the transcript
+    timeout-minutes: 150
+    env:
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      START: ${{ needs.prepare.outputs.start }}
+      DEV: ${{ needs.prepare.outputs.dev }}
+    outputs:
+      outcome: ${{ steps.agent.outcome }}
+      publish: ${{ steps.pack.outputs.publish }}
+      why: ${{ steps.pack.outputs.why }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.start }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      - name: Check out the integration branch
+        run: |
+          git switch -C "$BRANCH" "$START"
+          git update-ref refs/remotes/origin/development "$DEV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # the scripts of this job, as development has them
+          mkdir -p "$RUNNER_TEMP/factory"
+          git archive "$DEV" scripts | tar -x -C "$RUNNER_TEMP/factory"
+
+      - name: Load the prompt from the stable branch
+        id: prompt
+        run: |
+          uv run --no-project "$RUNNER_TEMP/factory/scripts/load_prompt.py" --prompt implement \
+            --first-line "Implement spec #$NUMBER of this repository on the branch $BRANCH."
+
+      - name: Prepare what the agent reads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv run --no-project "$RUNNER_TEMP/factory/scripts/factory_prepare.py" inputs \
+            --repo "$GITHUB_REPOSITORY" --number "$NUMBER" --owner "$GITHUB_REPOSITORY_OWNER" \
+            --out .factory
+
+      - name: Implement
+        id: agent
+        timeout-minutes: 120
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          show_full_output: false
+          settings: |
+            {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
+          claude_args: |
+            --model sonnet
+            --permission-mode default
+            --tools Read,Write,Edit,Grep,Glob,Bash,Agent
+            --allowedTools Read,Write,Edit,Grep,Glob,Bash,Agent
+            --strict-mcp-config
+          prompt: ${{ steps.prompt.outputs.prompt }}
+
+      - name: Check and pack what may be published
+        id: pack
+        if: always() && steps.agent.outcome != 'skipped'
+        run: |
+          uv run --no-project "$RUNNER_TEMP/factory/scripts/factory_check.py" pack \
+            --branch "$BRANCH" --start "$START" --dev "$DEV" --out .factory/out \
+            --package "$RUNNER_TEMP/package" --findings "$RUNNER_TEMP/findings.json"
+
+      - name: Hand the package over
+        if: always() && steps.pack.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-package
+          path: ${{ runner.temp }}/package
+          retention-days: 14
+
+      # the agent could write anywhere in the checkout, the save-transcript action included
+      - name: Restore the checkout
+        if: always() && steps.agent.outcome != 'skipped'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.dev }}
+          persist-credentials: false
+
+      - name: Save the transcript
+        if: always() && steps.agent.outcome != 'skipped'
+        uses: ./.github/actions/save-transcript
+        with:
+          task: implement
+          execution-file: ${{ runner.temp }}/claude-execution-output.json
+          deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
+          findings: ${{ runner.temp }}/findings.json
+
+  publish:
+    name: Publish
+    needs: [prepare, agent]
+    # also after a failed or timed out agent
+    if: always() && needs.prepare.result == 'success'
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      START: ${{ needs.prepare.outputs.start }}
+      DEV: ${{ needs.prepare.outputs.dev }}
+      OUTCOME: ${{ needs.agent.outputs.outcome || 'failure' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.dev }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      - name: Fetch the package
+        if: needs.agent.outputs.publish == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-package
+          path: ${{ runner.temp }}/package
+
+      - name: Check the package again
+        id: check
+        if: needs.agent.outputs.publish == 'true'
+        env:
+          FINDINGS: ${{ runner.temp }}/second-findings.json
+        run: |
+          uv run --no-project scripts/factory_check.py unpack --branch "$BRANCH" \
+            --start "$START" --dev "$DEV" --package "$RUNNER_TEMP/package" \
+            --findings "$FINDINGS"
+
+      # runs whether or not there is a finding, so that the log does not tell
+      - name: Record what the check found
+        if: always() && steps.check.outcome != 'skipped'
+        uses: ./.github/actions/save-transcript
+        with:
+          task: implement
+          execution-file: ${{ runner.temp }}/no-agent-in-this-job
+          deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
+          findings: ${{ runner.temp }}/second-findings.json
+
+      - name: Push and open the pull request
+        id: deliver
+        if: steps.check.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+        run: |
+          uv run --no-project scripts/factory_publish.py deliver --repo "$GITHUB_REPOSITORY" \
+            --number "$NUMBER" --branch "$BRANCH" --dev "$DEV" --agent "$OUTCOME" \
+            --package "$RUNNER_TEMP/package"
+
+      - name: Wait for CI
+        id: ci
+        if: steps.deliver.outputs.complete == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.deliver.outputs.sha }}
+        run: |
+          uv run --no-project scripts/factory_publish.py ci --repo "$GITHUB_REPOSITORY" \
+            --sha "$SHA"
+
+      - name: Mark the pull request ready
+        id: ready
+        if: steps.ci.outputs.ci == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+          PR: ${{ steps.deliver.outputs.pr }}
+        run: |
+          uv run --no-project scripts/factory_publish.py ready --repo "$GITHUB_REPOSITORY" \
+            --pr "$PR"
+
+      - name: Comment on the spec
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # agent text is posted only when this job's own check cleared it
+          PUBLISH: ${{ needs.agent.outputs.publish == 'true' && (steps.check.outputs.publish || 'false') || needs.agent.outputs.publish }}
+          WHY: ${{ steps.check.outputs.why || needs.agent.outputs.why }}
+          DELIVERED: ${{ steps.deliver.outcome }}
+          PR: ${{ steps.deliver.outputs.pr }}
+          CI_RESULT: ${{ steps.ci.outputs.ci }}
+          READY: ${{ steps.ready.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          uv run --no-project scripts/factory_publish.py report --repo "$GITHUB_REPOSITORY" \
+            --number "$NUMBER" --owner "$GITHUB_REPOSITORY_OWNER" --run-url "$RUN_URL" \
+            --agent "$OUTCOME" --publish "$PUBLISH" --why "$WHY" --delivered "$DELIVERED" \
+            --pr "$PR" --ci "$CI_RESULT" --ready "$READY" --package "$RUNNER_TEMP/package"

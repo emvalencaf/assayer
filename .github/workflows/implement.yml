@@ -1,0 +1,20 @@
+name: Implement
+
+# The launcher of the factory's implement task (docs/software-factory.md). Why it lives on
+# master and calls development: docs/adr/0002-factory-launcher-on-the-default-branch.md
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  implement:
+    if: github.event.label.name == 'ai-sdlc:implement'
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: emvalencaf/assayer/.github/workflows/implement-run.yml@development
+    secrets: inherit

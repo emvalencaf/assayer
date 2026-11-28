@@ -217,3 +217,40 @@ def test_a_deploy_key_is_the_only_identity_ssh_gets(save, projects, runs, tmp_pa
         assert not call["key_in_environment"]
     key_file = Path(calls[0]["arguments"][calls[0]["arguments"].index("-i") + 1])
     assert not key_file.exists()
+
+
+def test_findings_of_another_step_reach_the_alert(save, projects, runs, tmp_path):
+    transcript(projects, "abc")
+    findings = tmp_path / "findings.json"
+    findings.write_text(json.dumps([["private key format", "blob abc123 work"]]))
+
+    result = save("--findings", str(findings))
+
+    assert result.returncode == 0, result.stderr
+    (alert,) = [name for name in saved_files(runs) if name.startswith("alerts/")]
+    assert "private key format in `blob abc123 work`" in git("show", f"main:{alert}", cwd=runs)
+    assert "private key" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("content", ["[]", None])
+def test_no_alert_when_the_other_step_found_nothing(save, projects, runs, tmp_path, content):
+    transcript(projects, "abc")
+    findings = tmp_path / "findings.json"
+    if content:
+        findings.write_text(content)
+
+    assert save("--findings", str(findings)).returncode == 0
+    assert saved_files(runs) == ["review/2026-11-28-42-abc.jsonl"]
+
+
+def test_a_job_with_no_agent_records_findings_and_prints_nothing_apart(save, runs, tmp_path):
+    findings = tmp_path / "findings.json"
+    findings.write_text("[]")
+    quiet = save("--findings", str(findings))
+    findings.write_text(json.dumps([["private key format", "handoff.md"]]))
+
+    result = save("--findings", str(findings))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout + result.stderr == quiet.stdout + quiet.stderr
+    assert [name.split("/")[0] for name in saved_files(runs)] == ["alerts"]

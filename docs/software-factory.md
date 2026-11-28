@@ -2,8 +2,8 @@
 
 Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
 protection of `master` and `development`, the comment lint, the draft pull request hook,
-the review task and the labels that hand a spec to the factory (not yet the workflow that
-acts on them).
+the review task, and the implement task with the labels that start it (not yet put to
+work: see "Implement").
 
 ## Services
 
@@ -48,6 +48,8 @@ also as they appear inside JSON. No step gets a secret in order to detect it.
   metadata, and the agent's execution file and answer. It compares the deploy key and the
   job's `GITHUB_TOKEN` by value. The subscription token is found by its format only, since
   no step but the agent's receives it. It runs when the agent step failed or was cancelled.
+- **Publishing:** the implement task also examines what it is about to publish, and
+  publishes nothing on a finding (see "Implement"). The finding goes to the alert.
 - **On a finding:** what is pushed holds `[REDACTED: <name or format>]` in place of the
   value. The same push adds `alerts/<date>-<run_id>-<task>-<hash>.md`, naming the task,
   the run, what was found and in which file, never the value.
@@ -123,14 +125,11 @@ The vendored `retro` skill is not edited.
 
 ## Handing a spec to the factory
 
-**The workflow that carries out these rules is not built yet:** the labels
-exist, and applying them starts nothing.
-
 Manual work is the default. The labels, and who applies each, are in
 [docs/agents/triage-labels.md](agents/triage-labels.md#factory-labels).
 
-- The factory acts only on an issue labelled `spec`, `ready-for-agent` and
-  `ai-sdlc:implement`.
+- The factory acts only on an issue written by the maintainer and labelled `spec`,
+  `ready-for-agent` and `ai-sdlc:implement`.
 - On an issue without `spec`, nothing happens, with no comment.
 - A spec labelled when the conditions are not met loses `ai-sdlc:implement` and
   gets a comment with the reason.
@@ -149,6 +148,60 @@ will be built. Review, documentation and retro start from pull request events,
 with no label.
 
 ## Tasks
+
+### Implement
+
+**Not working yet:** issue events run the workflows of `master`, so applying the label
+starts nothing until the launcher is there and the `FACTORY_TOKEN` secret exists (#95).
+
+- **Trigger:** the maintainer applies `ai-sdlc:implement` to a spec (see "Handing a spec
+  to the factory").
+- **Workflows:** `implement.yml` is the launcher, which only calls `implement-run.yml` at
+  `@development`, so a change to the task does not touch `master`
+  ([ADR 0002](adr/0002-factory-launcher-on-the-default-branch.md)). That one admits the
+  spec, runs `implement-session.yml` and frees the spec at the end.
+  `implement-close.yml` runs when the pull request is merged.
+- **One run at a time and one waiting.** Admission refuses a third with a comment, since
+  GitHub would cancel the waiting run instead.
+- **Does:** a spec with sub-issues runs `factory-implement-spec`, one without,
+  `factory-implement`; a comment says which. The prompt,
+  `.github/prompts/implement.md`, holds the rules of an unattended run and the files the
+  agent gets and leaves under `.factory/`. The agent reads only what the maintainer wrote,
+  plus the factory's earlier handoffs. There is no review inside the session.
+- **Branch:** `feat/factory-spec-<number>`, cut from `development`. A resumed run uses the
+  same branch and pull request, and merges `development` into it first.
+- **Tokens:** the agent job holds a read-only token. The maintainer's fine-grained token,
+  `FACTORY_TOKEN` (contents and pull requests, no workflows), goes only to the steps that
+  push, open the pull request and mark it draft or ready, in another job on a clean
+  runner. Comments and labels use the job's `GITHUB_TOKEN`. The launcher passes every
+  secret on (`secrets: inherit`), so that a new one does not change it. Why two jobs and an
+  open shell: [ADR 0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md).
+- **Agent limits:** a shell, writes, subagents and an open network (restricting it: #89).
+  Sonnet, subagents included; 2 hours for the agent, 150 minutes for its job.
+- **Before publishing:** the secret detector examines every commit to be pushed and every
+  text, in the agent job and again in the publishing one, which alone decides whether the
+  agent's text is posted. Nothing is published on a
+  finding, and the comment does not say why. Nothing is published either when the run
+  changed `.github/` or `scripts/`; what the branch already held and what comes from
+  `development` do not count, but undoing it does. A conflict in these folders is
+  therefore the maintainer's to resolve on the branch.
+- **Writes:** the branch; a draft pull request into `development` (a ready one returns to
+  draft before a push); a comment on the spec that mentions the maintainer with the
+  outcome, the tickets left and why, and the handoff. A failed or timed-out run still
+  publishes what reached the branch.
+- **Ready:** only when the agent finished, no ticket is left and CI is green. Marking it
+  ready with the maintainer's token starts the review.
+- **On merge:** the factory closes the delivered tickets, and the spec once no ticket is
+  left. `Closes` does not, because `development` is not the default branch.
+- **Transcripts:** saved under `implement/`, from a restored checkout.
+- **Limits:** the agent has a shell on its runner, so it could reach the deploy key of
+  `assayer-runs` used later in that job; the maintainer's token is never there. It could
+  also write cache entries that other workflows restore, so no workflow that holds a
+  credential or publishes uses a cache (`tests/scripts/test_implement_workflows.py`); CI
+  still does. Both wait for the hardening of #89.
+- **Triggers next:** CI and the review task.
+- **Human re-enters:** the review findings (acting on them: #92) and merging. Tickets done
+  by hand go on the same branch, and the maintainer closes them.
 
 ### Review
 
@@ -228,7 +281,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 | Automation | Skills |
 | --- | --- |
 | Now | `code-review`, `prompt-review`, `okf`, `validate`, `retro` |
-| Later, started by a label the maintainer adds | `implement-spec` |
+| Started by a label the maintainer adds | `factory-implement-spec`, `factory-implement` |
 | Manual only | `triage`, `grilling`, `grill-me`, `grill-with-docs`, `wayfinder`, `to-spec`, `teach`, `wait-what`, `handoff` |
 
 ## Build order
@@ -237,8 +290,9 @@ A failed run is not retried automatically: the maintainer re-runs it.
    required approvals, since a solo maintainer cannot approve their own PR).
 2. Done: comment lint.
 3. Done: review task (code and prompt reviews).
-4. Documentation task; remove the pre-commit wiki update only after its first good run.
-5. Retro task.
+4. Implement task: built; putting it to work is #95.
+5. Documentation task; remove the pre-commit wiki update only after its first good run.
+6. Retro task.
 
 ## Verified on a real run
 
@@ -253,8 +307,14 @@ The first review run (pull request #76) showed that:
 
 ## To verify while building
 
-- A PR opened with the default `GITHUB_TOKEN` does not start CI; the documentation task
-  needs an identity whose PRs do.
+- The runs of a pull request opened with the default `GITHUB_TOKEN` wait for approval,
+  and the repository does not let Actions create pull requests; the documentation task
+  needs another identity, as the implement task does.
+- Implement, on a first real run (#95): a reusable workflow called at `@development` from
+  an issue event, and the Claude action under that event; whether a push that brings
+  workflow changes merged from `development` is accepted without the workflows
+  permission; that the fine-grained token can mark a pull request ready and that this
+  starts the reviews.
 - Whether skills marked `disable-model-invocation` (`retro`) run from the action's prompt.
 - Anthropic's consumer terms on automated use of a subscription were checked by the
   maintainer, who found this use allowed (#72).
