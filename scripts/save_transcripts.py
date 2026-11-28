@@ -9,12 +9,19 @@ Every session found under the projects folder is saved as
 ``<task>/<date>-<run_id>-<session_id>/subagents/``. The session id is taken from the file
 name, because a failed run does not report one.
 
+What is pushed, and the execution file of the agent, are examined for secrets. A secret is
+redacted before it is committed, and the same push adds a record under ``alerts/`` that
+names it and where it was, never its value. Nothing printed here tells a finding apart,
+because the log of a public repository is public.
+
 The deploy key is read from ``ASSAYER_RUNS_DEPLOY_KEY`` when set; it is written to a
 temporary file only while this script runs.
 """
 
 import argparse
 import datetime
+import hashlib
+import json
 import os
 import shlex
 import shutil
@@ -23,19 +30,61 @@ import sys
 import tempfile
 from pathlib import Path
 
+from secret_detector import redact
+
 KEY_VARIABLE = "ASSAYER_RUNS_DEPLOY_KEY"
+# the secrets the saving step already holds, compared by value
+HELD_VARIABLES = (KEY_VARIABLE, "GITHUB_TOKEN")
 PUSH_ATTEMPTS = 5
 AUTHOR_NAME = "assayer agent runs"
 AUTHOR_EMAIL = "agent-runs@invalid"
 
 
 def copy_session(transcript, folder, prefix):
+    """Copy the transcripts of one session and return the files written."""
     name = f"{prefix}-{transcript.stem}"
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(transcript, folder / f"{name}.jsonl")
+    main_copy = folder / f"{name}.jsonl"
+    shutil.copyfile(transcript, main_copy)
     subagents = transcript.with_suffix("") / "subagents"
     if subagents.is_dir():
         shutil.copytree(subagents, folder / name / "subagents", dirs_exist_ok=True)
+    return [main_copy, *sorted(p for p in (folder / name).rglob("*") if p.is_file())]
+
+
+def redact_file(path, values):
+    """Redact a file in place, keeping every other byte, and return what was found."""
+    text = path.read_bytes().decode("utf-8", "surrogateescape")
+    redacted, found = redact(text, values)
+    if found:
+        path.write_bytes(redacted.encode("utf-8", "surrogateescape"))
+    return found
+
+
+def examine_execution_file(path, values):
+    """What was found in the execution file and in the answer it records."""
+    if not path or not Path(path).is_file():
+        return []
+    text = Path(path).read_text(errors="replace")
+    findings = [(name, "the execution file") for name in redact(text, values)[1]]
+    try:
+        results = [m for m in json.loads(text) if m.get("type") == "result"]
+        answer = results[-1]["result"]
+    except (ValueError, LookupError, AttributeError, TypeError):
+        # a cancelled run leaves no answer; the raw file was examined above
+        return findings
+    return findings + [(name, "the agent's answer") for name in redact(str(answer), values)[1]]
+
+
+def write_alert(clone, args, findings):
+    """Add the record of the findings, named after its content so that it is added once."""
+    lines = [f"task: {args.task}", f"run: {args.run_url or args.run_id}", ""]
+    lines += [f"- {name} in `{where}`" for name, where in findings]
+    record = "\n".join(lines) + "\n"
+    digest = hashlib.sha256(record.encode()).hexdigest()[:12]
+    folder = clone / "alerts"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{args.date}-{args.run_id}-{args.task}-{digest}.md").write_text(record)
 
 
 def git(*args, cwd, env, check=True):
@@ -89,12 +138,17 @@ def main():
     parser.add_argument("--date", default=datetime.datetime.now(datetime.UTC).date().isoformat())
     parser.add_argument("--execution-file", help="exists when the agent ran")
     parser.add_argument("--known-hosts")
+    parser.add_argument("--run-url", help="named in an alert record")
     args = parser.parse_args()
 
+    values = {name: os.environ.get(name, "") for name in HELD_VARIABLES}
     sessions = sorted(args.projects.glob("*/*.jsonl"))
-    if not sessions:
-        if args.execution_file and Path(args.execution_file).is_file():
-            sys.exit(f"save_transcripts: the agent ran and left no transcript in {args.projects}")
+    findings = examine_execution_file(args.execution_file, values)
+    ran = args.execution_file and Path(args.execution_file).is_file()
+    missing = f"save_transcripts: the agent ran and left no transcript in {args.projects}"
+    if not sessions and not findings:
+        if ran:
+            sys.exit(missing)
         print("save_transcripts: the agent did not run, nothing to save")
         return
 
@@ -104,16 +158,24 @@ def main():
         clone = scratch / "runs"
         git("clone", "-q", "--depth=1", args.remote, str(clone), cwd=scratch, env=env)
         for transcript in sessions:
-            copy_session(transcript, clone / args.task, f"{args.date}-{args.run_id}")
+            prefix = f"{args.date}-{args.run_id}"
+            for copy in copy_session(transcript, clone / args.task, prefix):
+                where = copy.relative_to(clone).as_posix()
+                findings += [(name, where) for name in redact_file(copy, values)]
+        if findings:
+            write_alert(clone, args, findings)
         git("add", "--all", cwd=clone, env=env)
-        if not git("status", "--porcelain", cwd=clone, env=env).stdout:
-            print("save_transcripts: already saved")
-            return
-        for role in ("AUTHOR", "COMMITTER"):
-            env |= {f"GIT_{role}_NAME": AUTHOR_NAME, f"GIT_{role}_EMAIL": AUTHOR_EMAIL}
-        git("commit", "-q", "-m", f"{args.task}: run {args.run_id}", cwd=clone, env=env)
-        push(clone, env)
-    print(f"save_transcripts: saved {len(sessions)} session(s)")
+        if git("status", "--porcelain", cwd=clone, env=env).stdout:
+            for role in ("AUTHOR", "COMMITTER"):
+                env |= {f"GIT_{role}_NAME": AUTHOR_NAME, f"GIT_{role}_EMAIL": AUTHOR_EMAIL}
+            git("commit", "-q", "-m", f"{args.task}: run {args.run_id}", cwd=clone, env=env)
+            push(clone, env)
+            done = f"save_transcripts: saved {len(sessions)} session(s)"
+        else:
+            done = "save_transcripts: already saved"
+    if not sessions:
+        sys.exit(missing)
+    print(done)
 
 
 if __name__ == "__main__":

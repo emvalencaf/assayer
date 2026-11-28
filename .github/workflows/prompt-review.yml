@@ -90,8 +90,10 @@ jobs:
           uv run --no-project scripts/review_comment.py --review prompt \
             --execution-file "$RUNNER_TEMP/claude-execution-output.json" \
             --head "$HEAD" --spec-file .review/spec.md --out "$RUNNER_TEMP/comment.md"
-          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
-            -F body=@"$RUNNER_TEMP/comment.md" --silent
+          if [ -f "$RUNNER_TEMP/comment.md" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+              -F body=@"$RUNNER_TEMP/comment.md" --silent
+          fi
 
       - name: Save the transcript
         if: always() && steps.agent.outcome != 'skipped'
