@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-# The ref to change when the factory is promoted to master.
+# "Prompts" in docs/software-factory.md says when this becomes master.
 STABLE_REF = "refs/remotes/origin/development"
 
 

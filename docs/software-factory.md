@@ -51,7 +51,7 @@ and permissions stay in the workflow.
   the stable branch. A missing or empty file there fails the run before the agent starts.
 - This keeps the prompt stable; it is not a protection. The workflow and the script still
   come from the pull request.
-- A pull request that changes only a prompt gets no review until the prompt review exists.
+- A pull request that changes only a prompt gets no review until the prompt review (#80) exists.
 
 ## Public repository rules
 

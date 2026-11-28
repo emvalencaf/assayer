@@ -1,5 +1,6 @@
 """The prompt loaded from the stable branch, through the command line."""
 
+import os
 import runpy
 import subprocess
 import sys
@@ -97,3 +98,14 @@ def test_an_unknown_ref_fails(repo):
     assert done.returncode != 0
     assert "load_prompt:" in done.stderr
     assert output == ""
+
+
+def test_no_place_to_write_the_output_fails(repo):
+    path = repo("Stable text.\n")
+    environment = {name: value for name, value in os.environ.items() if name != "GITHUB_OUTPUT"}
+    command = [sys.executable, str(SCRIPT), "--prompt", "review", "--first-line", FIRST_LINE]
+
+    done = subprocess.run(command, cwd=path, env=environment, capture_output=True, text=True)
+
+    assert done.returncode != 0
+    assert "load_prompt: no --output and no GITHUB_OUTPUT" in done.stderr
