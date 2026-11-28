@@ -5,6 +5,7 @@
 ### Changed
 - Only collaborators can open issues, comment or open pull requests; README and CONTRIBUTING say so.
 - `master` and `development` are protected: pull requests only, with every CI check required (`scripts/protect-master.sh`).
+- The software factory design records where agent session transcripts are saved: a private repository (`docs/software-factory.md`).
 
 ## [0.1.1] - 2026-10-17
 
