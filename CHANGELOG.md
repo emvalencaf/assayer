@@ -19,6 +19,9 @@
 - The software factory design records where agent session transcripts are saved: a private repository (`docs/software-factory.md`).
 - Third-party skills are updated: `software-factory` is added, `ask-matt` and `setup-matt-pocock-skills` are removed (`ask-harness` and `setup-project-harness` cover them), and skills that start sub-agents give them a fresh context.
 
+### Fixed
+- The `pre-commit` hook checks renamed files under their new name (#69); a rename-only commit ran nothing.
+
 ## [0.1.1] - 2026-10-17
 
 ### Fixed
