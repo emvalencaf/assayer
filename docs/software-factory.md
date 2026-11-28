@@ -1,8 +1,9 @@
 # Software factory
 
 Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
-protection of `master` and `development`, the comment lint, the draft pull request hook
-and the review task.
+protection of `master` and `development`, the comment lint, the draft pull request hook,
+the review task and the labels that hand a spec to the factory (not yet the workflow that
+acts on them).
 
 ## Services
 
@@ -120,6 +121,31 @@ the skill is not reviewed by its own new instructions.
 The criterion for "this comment should be an ADR" lives in `CODE_STANDARDS.md`.
 The vendored `retro` skill is not edited.
 
+## Handing a spec to the factory
+
+**The workflow that carries out these rules is not built yet:** the labels exist, and
+applying them starts nothing.
+
+Manual work is the default. The labels, and who applies each, are in
+[docs/agents/triage-labels.md](agents/triage-labels.md#factory-labels).
+
+- The factory acts only on an issue labelled `spec`, `ready-for-agent` and
+  `ai-sdlc:implement`.
+- On an issue without `spec`, nothing happens, with no comment.
+- A spec that gets `ai-sdlc:implement` without the other conditions loses that label and
+  gets a comment with the reason.
+- The label goes on the spec. Its tickets get no `ai-sdlc:*` label.
+- The workflow checks that the maintainer applied `ai-sdlc:implement`. Local agents use the
+  maintainer's `gh` account, so the check cannot tell them apart: agents are instructed
+  never to apply or remove `ai-sdlc:*` labels. This is an instruction, not a technical
+  barrier.
+- On start, the workflow replaces `ai-sdlc:implement` with `ai-sdlc:in-progress`. It
+  removes `ai-sdlc:in-progress` when it ends, on success or failure; a failure also gets a
+  comment. To run again, the maintainer applies `ai-sdlc:implement` again.
+
+Triage stays manual, because it is where the maintainer decides how something will be
+built. Review, documentation and retro start from pull request events, with no label.
+
 ## Tasks
 
 ### Review
@@ -200,8 +226,8 @@ A failed run is not retried automatically: the maintainer re-runs it.
 | Automation | Skills |
 | --- | --- |
 | Now | `code-review`, `prompt-review`, `okf`, `validate`, `retro` |
-| Later, started by a label the maintainer adds | `triage`, `implement` |
-| Manual only | `grilling`, `grill-me`, `grill-with-docs`, `wayfinder`, `to-spec`, `teach`, `wait-what`, `handoff` |
+| Later, started by a label the maintainer adds | `implement-spec` |
+| Manual only | `triage`, `grilling`, `grill-me`, `grill-with-docs`, `wayfinder`, `to-spec`, `teach`, `wait-what`, `handoff` |
 
 ## Build order
 
