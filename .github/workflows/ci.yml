@@ -30,6 +30,8 @@ jobs:
         run: uvx ruff check .
       - name: Ruff format
         run: uvx ruff format --check .
+      - name: Comments
+        run: git ls-files -z | xargs -0 uv run scripts/check_comments.py
       - name: Wiki bundle
         run: |
           if [ -d .wiki ]; then

@@ -1,20 +1,31 @@
 # Contributing
 
+The project does not take outside contributions: only repository collaborators can open
+issues, comment or open pull requests. This guide is for collaborators and their agents.
+
+> Pull requests are restricted permanently. The restriction on issues and comments is an
+> interaction limit that expires (currently on 2027-05-28). Renew it with
+> `gh api -X PUT repos/emvalencaf/assayer/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
+
 > First time here? Run `scripts/setup.sh` to enable the git hooks: `pre-commit`
-> (Unicode check, ruff lint/format, and `.wiki/` update when code changes — skip
-> the last with `SKIP_WIKI_UPDATE=1`) and `commit-msg` (enforces the format below).
+> (Unicode check, ruff lint/format, comment lint, and `.wiki/` update when code
+> changes — skip the last with `SKIP_WIKI_UPDATE=1`) and `commit-msg` (enforces
+> the format below).
 
 ## Branch strategy
 
 ```
 master  ◄── PR ── development ◄── PR ── <tag>/<short-description>
-(protected)        (integration)         (work branches)
+(protected)        (protected)           (work branches)
 ```
 
 - **`master`** is protected. No direct pushes, no direct work. It only receives
   PRs from `development`.
 - **`development`** is the integration branch. It only receives PRs from work
-  branches and is the base for all new work.
+  branches and is the base for all new work. No direct pushes.
+- Both branches are protected, administrators included: a PR merges only once every CI
+  check passes. `scripts/protect-master.sh` applies the protection to both; renaming a CI
+  job means updating it there.
 - **Work branches** are always cut from an up-to-date `development`, and merged
   back into it by PR when finished.
 
@@ -23,19 +34,19 @@ Workflow:
 1. `git switch development && git pull`
 2. `git switch -c <tag>/<short-description>` (e.g. `feat/query-skill`)
 3. Commit following the convention below.
-4. Open a PR **into `development`**. Delete the branch after merge.
+4. Open a PR **into `development`**. Work branches are kept after merge.
 5. To release, open a PR from `development` **into `master`** and update
    [CHANGELOG.md](CHANGELOG.md).
 
 Branch names use the same `tag` list as commits, lowercase, words separated by
-`-`.
+`-`. The software factory delivers a spec on `feat/factory-spec-<number>`.
 
 ## Releasing
 
 Releases are published to PyPI as `llm-assayer-eval` by `.github/workflows/publish.yml`, through
 trusted publishing (no token is stored). Set that up once with `scripts/setup-pypi-publishing.sh`.
 
-1. On `development`, set `version` in `pyproject.toml` and move `Unreleased` in
+1. In a work branch merged into `development` by PR, set `version` in `pyproject.toml` and move `Unreleased` in
    [CHANGELOG.md](CHANGELOG.md) under the new version.
 2. Open a PR from `development` into `master` and merge it.
 3. `git switch master && git pull`, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
@@ -112,6 +123,24 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 ## Pull requests
 
 - Target `development` (or `master` only when releasing from `development`).
+- Agents open pull requests as draft (`gh pr create --draft`) and run `gh pr ready` once
+  the work is complete (for a spec: all tickets merged and the review findings fixed),
+  because marking it ready is what starts the automated review. A Claude Code hook
+  (`scripts/require_draft_pr.py`, registered in `.claude/settings.json`) denies a
+  non-draft `gh pr create`; it does not cover `gh api`, the web UI or a command nested in
+  `bash -c` or `eval`, and does nothing in CI.
+- The software factory is the exception: it marks its pull request ready once no ticket is
+  left and CI is green, so that the review starts. Fix the findings before merging it.
+- A PR from the maintainer into `development` gets automated review comments when it is
+  opened ready, marked ready or reopened: a code review for code, configuration and
+  `docs/adr/` (`.github/workflows/review.yml`), and a prompt review for agent
+  instructions and the repository's own skills (`.github/workflows/prompt-review.yml`).
+  A push alone starts none: turn the PR into a draft and mark it ready to ask again. The
+  reviews are informative, not required checks. Their prompts, and the `prompt-review`
+  skill, are those merged into `development`, so a PR that changes one is not reviewed
+  with its own version. Cite the issue the PR implements: it is the spec the reviews use.
+  Which files each one reads, agent limits and transcripts are described in
+  [docs/software-factory.md](docs/software-factory.md).
 - Title follows the commit title format; description explains why and what.
 - Follow [CODE_STANDARDS.md](CODE_STANDARDS.md).
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`.

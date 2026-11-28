@@ -1,0 +1,106 @@
+name: Prompt review
+
+# The prompt review of docs/software-factory.md. Informative: not a required check.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    branches: [development]
+    # Where prompts live. scripts/prepare_review.py decides which files are read.
+    paths:
+      - ".github/prompts/**"
+      - "docs/agents/**"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".agents/skills/**"
+      - "!.agents/skills/*/scripts/**"
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  prompt-review:
+    name: Agent prompt review
+    # Only the maintainer's actions on ready pull requests from branches of this repository.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      !github.event.pull_request.draft
+    concurrency:
+      group: prompt-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      - name: Load the prompt from the stable branch
+        id: prompt
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          uv run --no-project scripts/load_prompt.py --prompt prompt-review \
+            --first-line "Review pull request #$NUMBER of this repository."
+
+      - name: Prepare what the agent reads
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          uv run --no-project scripts/prepare_review.py --review prompt \
+            --base "$BASE" --head "$HEAD" --repo "$GITHUB_REPOSITORY" --out .review
+
+      - name: Review
+        id: agent
+        if: steps.prepare.outputs.has_files == 'true'
+        timeout-minutes: 15
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          show_full_output: false
+          # No shell, no writes and no network: the agent reads the checkout and answers.
+          claude_args: |
+            --model sonnet
+            --permission-mode default
+            --tools Read,Grep,Glob
+            --disallowedTools "Read(//proc/**),Read(./.git/**)"
+            --strict-mcp-config
+          prompt: ${{ steps.prompt.outputs.prompt }}
+
+      - name: Post the review
+        if: steps.prepare.outputs.has_files == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          uv run --no-project scripts/review_comment.py --review prompt \
+            --execution-file "$RUNNER_TEMP/claude-execution-output.json" \
+            --head "$HEAD" --spec-file .review/spec.md --out "$RUNNER_TEMP/comment.md"
+          if [ -f "$RUNNER_TEMP/comment.md" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+              -F body=@"$RUNNER_TEMP/comment.md" --silent
+          fi
+
+      - name: Save the transcript
+        if: always() && steps.agent.outcome != 'skipped'
+        uses: ./.github/actions/save-transcript
+        with:
+          task: prompt-review
+          execution-file: ${{ runner.temp }}/claude-execution-output.json
+          deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}

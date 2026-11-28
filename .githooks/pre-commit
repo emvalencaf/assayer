@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pre-commit: Python lint/format, Unicode check, OKF documentation update.
+# pre-commit: Python lint/format and comment lint, Unicode check, OKF documentation update.
 # Skip the OKF step with SKIP_WIKI_UPDATE=1.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -15,6 +15,7 @@ mapfile -t py < <(printf '%s\n' "${staged[@]}" | grep -E '\.pyi?$' || true)
 if [[ ${#py[@]} -gt 0 ]]; then
   uvx ruff check --force-exclude "${py[@]}"
   uvx ruff format --check --force-exclude "${py[@]}"
+  uv run scripts/check_comments.py "${py[@]}"
 fi
 
 # 3. OKF: keep .wiki/ in sync when code changed but the bundle did not.

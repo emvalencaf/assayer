@@ -20,6 +20,18 @@ These standards apply to everything committed here.
 - Directory layout: flat package `assayer/` at the repository root; tests in `tests/`.
 - Docstrings: Google style.
 
+## Comments
+
+Checked by `scripts/check_comments.py` in the `pre-commit` hook and CI.
+
+- A coded `noqa` or `type: ignore` states its reason in a second comment on the
+  same line: `# type: ignore[misc]  # reason`. Code-less ones fail ruff. This blocks.
+- Comments do not instruct agents or note workarounds and decisions, and a block
+  of comments stays within 6 lines. These only warn.
+- A comment that records a choice between real alternatives, hard to reverse and
+  surprising to a reader without the context, belongs in an ADR in `docs/adr/`.
+  The comment then only points to the ADR.
+
 ## Package organization
 
 The `assayer/` package is split by responsibility. Each subpackage owns one
