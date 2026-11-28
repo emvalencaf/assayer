@@ -193,9 +193,10 @@ starts nothing until the launcher is there and the `FACTORY_TOKEN` secret exists
   left. `Closes` does not, because `development` is not the default branch.
 - **Transcripts:** saved under `implement/`, from a restored checkout.
 - **Limits:** the agent has a shell on its runner, so it could reach the deploy key of
-  `assayer-runs` used later in that job; the maintainer's token is never there. No job of
-  this task uses the `uv` cache, but a hostile agent could still write cache entries that
-  other workflows of the default branch restore. Both wait for the hardening of #89.
+  `assayer-runs` used later in that job; the maintainer's token is never there. It could
+  also write cache entries that other workflows restore, so no workflow that holds a
+  credential or publishes uses a cache (`tests/scripts/test_implement_workflows.py`); CI
+  still does. Both wait for the hardening of #89.
 - **Triggers next:** CI and the review task.
 - **Human re-enters:** the review findings (acting on them: #92) and merging. Tickets done
   by hand go on the same branch, and the maintainer closes them.
