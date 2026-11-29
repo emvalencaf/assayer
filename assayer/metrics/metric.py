@@ -5,6 +5,7 @@ whether it needs a Judge (`kind`). Built-in and custom metrics share this one
 shape, so they run, skip and fail the same way.
 """
 
+import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from typing import Any, Literal, get_args
@@ -163,14 +164,15 @@ class Metric:
         field: str | None,
         params: Mapping[str, Any] | None,
     ) -> MetricOutcome:
-        target_id = None
+        target_id = repetition = None
         try:
             target_id = self._target_id(subject)
+            repetition = self._repetition(subject)
             missing = [name for name in self.requires if _is_missing(name, case, subject)]
             if missing:
                 error = f"missing required input: {', '.join(missing)}"
                 return MetricOutcome(
-                    failures=[EvaluationFailure(self.name, error, target_id, field)]
+                    failures=[EvaluationFailure(self.name, error, target_id, field, repetition)]
                 )
             result = self.fn(subject, case, **(params or {}))
             if result is None:
@@ -182,14 +184,32 @@ class Metric:
                 field=field,
                 target=self.level,
                 target_id=target_id,
+                repetition=repetition,
                 comment=detailed.comment,
                 metadata=detailed.metadata,
             )
         except Exception as exc:
             return MetricOutcome(
-                failures=[EvaluationFailure(self.name, str(exc), target_id, field)]
+                failures=[EvaluationFailure(self.name, str(exc), target_id, field, repetition)]
             )
-        return MetricOutcome(scores=[score, *detailed.details])
+        details = [self._with_repetition(d, target_id, repetition) for d in detailed.details]
+        return MetricOutcome(scores=[score, *details])
+
+    def _with_repetition(
+        self, score: Score, target_id: str | None, repetition: int | None
+    ) -> Score:
+        """Give a trajectory Score of the subject's Case, without a repetition, the subject's."""
+        if (
+            self.level == "trajectory"
+            and score.target == "trajectory"
+            and score.repetition is None
+            and score.target_id == target_id
+        ):
+            return dataclasses.replace(score, repetition=repetition)
+        return score
+
+    def _repetition(self, subject: Any) -> int | None:
+        return subject.repetition if self.level == "trajectory" else None
 
     def _target_id(self, subject: Any) -> str | None:
         if self.level == "step":

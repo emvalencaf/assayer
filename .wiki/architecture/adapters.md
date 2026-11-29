@@ -78,7 +78,7 @@ sends an Experiment through it; without an adapter it raises `ValueError`. See [
 
 # Export flow
 
-`plan_export(experiment, include_content=True)` returns an `ExportPlan(items, notes)`. `items` lists the `PlannedItem`s in order: Cases, then each Trajectory followed by its Steps, then Scores.[^export] `notes` lists Scores and Trajectories that could not be linked to what they refer to: a Trajectory with no `case_id` (its `case` link is empty) and a step or trajectory Score whose target is not in the Experiment (experiment-level Scores need no link).
+`plan_export(experiment, include_content=True)` returns an `ExportPlan(items, notes)`. `items` lists the `PlannedItem`s in order: Cases, then each Trajectory followed by its Steps, then Scores.[^export] `notes` lists Scores and Trajectories that could not be linked to what they refer to: a Trajectory with no `case_id` (its `case` link is empty) and a step or trajectory Score whose target is not in the Experiment (experiment-level Scores need no link). A trajectory Score is linked by (`target_id`, `repetition`), never by its position; without a `repetition` it links only when its Case has exactly one Trajectory, and a pair that matches no Trajectory or several is noted.
 
 `run_export(plan, send, sleep=...)` sends the items one by one and copies the plan's `notes` into the report, so an Adapter only has to say how to send one item. `send` returns `"queued"` for a buffered item, otherwise the item is confirmed; an `AdapterCallError` becomes a failure of its kind and any other exception becomes `unknown`. An `auth` failure stops the export and lists the remaining items as `skipped`.
 
@@ -92,7 +92,7 @@ Ids are UUIDv5 hex strings derived from the Experiment name and the item's ident
 
 * Case: Experiment name and Case id. Trajectory: Experiment name, Case id and repetition.
 * Step: the exported Trajectory id and the Step's own id, or `case_id/repetition/index` when it has none.
-* Score: target, target id, metric name and Field, plus its order among Scores sharing those (one per repetition, for instance). A trajectory Score attaches to the repetition it came from.
+* Score: target, target id, metric name and Field, plus, for a trajectory Score, its `repetition`, so the id does not depend on the order or on the other Scores. Scores sharing all of those, and Scores of other targets sharing target, id, metric and Field, are told apart by their order among them. Where every repetition has one Score per key the ids equal those of earlier exports; they differ only when a repetition lacks a Score (a failed metric, a filtered list), where earlier exports numbered the remaining Scores from 0, and for hand-built Scores that share a key with Scores that have a `repetition`.
 
 # Retry policy
 

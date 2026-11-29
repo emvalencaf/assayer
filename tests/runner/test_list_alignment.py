@@ -157,3 +157,37 @@ class TestInvalidListField:
     def test_property_metrics_are_validated_like_field_metrics(self):
         with pytest.raises(TypeError, match="Metric"):
             Runner(field_metrics={"a": ListField({"n": ["exact"]})})
+
+
+class TestRepetition:
+    def test_field_and_list_scores_and_failures_carry_the_repetition(self):
+        case = Case(input="x", id="c1", expected_output={"label": "a", "items": [{"name": "a"}]})
+        runner = Runner(
+            lambda _: {"label": "a", "items": [{"name": "a"}]},
+            repetitions=2,
+            field_metrics={
+                "label": [EXACT],
+                "items": ListField(properties={"name": [EXACT]}),
+            },
+        )
+
+        experiment = runner.run(Dataset("d", [case]))
+
+        assert {s.repetition for s in experiment.scores if s.field == "label"} == {0, 1}
+        for name in ("exact", "list_precision", "list_recall", "list_f1"):
+            repetitions = [s.repetition for s in experiment.scores if s.name == name]
+            assert set(repetitions) == {0, 1}
+        assert {s.target_id for s in experiment.scores} == {"c1"}
+
+    def test_the_list_alignment_failure_carries_the_repetition(self):
+        case = Case(input="x", id="c1")
+        runner = Runner(
+            lambda _: {"items": []},
+            repetitions=2,
+            field_metrics={"items": ListField(properties={"name": [EXACT]})},
+        )
+
+        experiment = runner.run(Dataset("d", [case]))
+
+        failures = [f for f in experiment.failures if f.metric == "list_alignment"]
+        assert sorted(f.repetition for f in failures) == [0, 1]

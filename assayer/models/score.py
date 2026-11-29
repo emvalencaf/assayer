@@ -17,7 +17,9 @@ class Score:
         comment: Optional explanation.
         metadata: Free-form extra data.
         target: What was scored: "step", "trajectory" or "experiment".
-        target_id: Id of the targeted Step or Trajectory, if any.
+        target_id: Id of the targeted Step, or the `case_id` of the targeted Trajectory, if any.
+        repetition: Repetition of the Trajectory a trajectory Score came from; None for
+            Scores that do not belong to one (or built by hand without it).
 
     Raises:
         ValueError: If value is not a number, is outside [0, 1], target is
@@ -32,6 +34,7 @@ class Score:
     comment: str | None = None
     target: ScoreTarget = "trajectory"
     target_id: str | None = None
+    repetition: int | None = None
 
     def __post_init__(self) -> None:
         """Normalize booleans and validate value and target.

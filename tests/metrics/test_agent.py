@@ -303,3 +303,22 @@ class TestEndStateMatchPaths:
         outcome = _metric("end_state_match").evaluate(trajectory, case)
 
         assert outcome.scores[0].value == 0.0
+
+
+class TestEndStateMatchRepetition:
+    def test_every_score_carries_the_repetition_of_its_trajectory(self):
+        trajectory = Trajectory(final_state={"a": 1, "b": 2}, case_id="c1", repetition=2)
+        case = Case(input="q", expected_state={"a": 1, "b": 3})
+
+        outcome = _metric("end_state_match").evaluate(trajectory, case)
+
+        assert len(outcome.scores) == 3
+        assert {(s.target_id, s.repetition) for s in outcome.scores} == {("c1", 2)}
+
+    def test_a_failure_carries_the_repetition(self):
+        trajectory = Trajectory(case_id="c1", repetition=1)
+        case = Case(input="q", expected_state={"a": 1})
+
+        outcome = _metric("end_state_match").evaluate(trajectory, case)
+
+        assert [f.repetition for f in outcome.failures] == [1]

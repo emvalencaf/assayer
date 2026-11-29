@@ -31,9 +31,9 @@ sources:
 |---|---|
 | `Trajectory` | Ordered record of what an agent did for one input: `steps`, `session_id`, `final_output`, `final_state`, `case_id`, `repetition` (default 0). May be empty. |
 | `Step` | One unit of work in a Trajectory, with `kind` (`model`, `tool`, `retrieval` or `other`), `id`, `parent_id`, `name`, `model`, `input`, `output`, `error`, `usage`. |
-| `Score` | One named result in [0, 1] of a metric, with optional `field`, `label`, `comment`, `metadata`, `target` (`ScoreTarget`) and `target_id`. |
+| `Score` | One named result in [0, 1] of a metric, with optional `field`, `label`, `comment`, `metadata`, `target` (`ScoreTarget`), `target_id` and `repetition` (the repetition a trajectory Score came from; `target_id` stays the `case_id`). |
 | `Experiment` | Trajectories, Scores and failures from running one target over a Dataset, plus `judge_usage`, `pricing` (the target's `PricingConfig`, optional) and `cases` (the Cases it ran over, with the ids the Trajectories carry as `case_id`). |
-| `EvaluationFailure` | A metric that could not be computed, kept as data (`metric`, `error`, `target_id`, optional `field`) instead of raised. |
+| `EvaluationFailure` | A metric that could not be computed, kept as data (`metric`, `error`, `target_id`, optional `field` and `repetition`) instead of raised. |
 | `Dataset` | A named list of Cases. |
 | `Case` | One input with optional references (`expected_output`, `expected_tool_calls`, `expected_steps`, `expected_outcome`, `expected_state`, `reference_contexts`, `reference_context_ids`). |
 | `Comparison` | The difference between two Experiments (second minus first): `metric_deltas`, `input_tokens_delta`, `output_tokens_delta`, `cost_usd_delta`, plus `only_in_a` and `only_in_b` (the Cases only one side has). Returned by `compare`; see [Comparison](comparison.md). |

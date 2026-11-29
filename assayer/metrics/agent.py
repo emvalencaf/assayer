@@ -206,6 +206,7 @@ def end_state_match(trajectory: Trajectory, case: Case, strict: bool = False) ->
             value=value,
             field=".".join(map(str, path)),
             target_id=trajectory.case_id,
+            repetition=trajectory.repetition,
         )
         for path, value in leaves.items()
         if path

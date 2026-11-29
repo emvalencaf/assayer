@@ -32,27 +32,34 @@ def step_id(trajectory_export_id: str, key: str) -> str:
     return _derive("step", trajectory_export_id, key)
 
 
-def score_occurrences(experiment: Experiment) -> list[int]:
-    """For each Score, how many Scores with the same target, metric and Field come before it."""
-    seen: dict[tuple, int] = {}
-    occurrences = []
-    for score in experiment.scores:
-        key = _score_key(score)
-        occurrences.append(seen.get(key, 0))
-        seen[key] = occurrences[-1] + 1
-    return occurrences
-
-
 def score_ids(experiment: Experiment) -> list[str]:
     """One id per Score of the Experiment, in order.
 
-    A Score is identified by its target, metric and Field. Several Scores sharing those
-    (one per repetition of a Case, for instance) are told apart by their order among them.
+    A Score is identified by its target, metric and Field. A trajectory Score also by its
+    repetition, so its id does not depend on the order or on the other Scores. Other Scores
+    sharing those are told apart by their order among them.
     """
-    return [
-        _derive("score", experiment.name, *_score_key(score), occurrence)
-        for score, occurrence in zip(experiment.scores, score_occurrences(experiment), strict=True)
-    ]
+    repeated = {
+        _score_key(s)
+        for s in experiment.scores
+        if s.target == "trajectory" and s.repetition is not None
+    }
+    seen: dict[tuple, int] = {}
+    ids = []
+    for score in experiment.scores:
+        key = _score_key(score)
+        if score.target == "trajectory" and score.repetition is not None:
+            slot: tuple = (*key, score.repetition)
+            number = seen.get(slot, 0)
+            tail = (score.repetition,) if number == 0 else (score.repetition, "again", number)
+        else:
+            slot = (*key, None)
+            number = seen.get(slot, 0)
+            marker = ("unrepeated",) if score.target == "trajectory" and key in repeated else ()
+            tail = (*marker, number)
+        seen[slot] = number + 1
+        ids.append(_derive("score", experiment.name, *key, *tail))
+    return ids
 
 
 def _score_key(score: Score) -> tuple:

@@ -1,5 +1,8 @@
 # Update Log
 
+## 2026-11-29
+* **Update**: [Domain models](architecture/domain-models.md), [Metric contract](metrics/metric-contract.md) and [Adapters](architecture/adapters.md) record `Score.repetition` and `EvaluationFailure.repetition` (#52, #99): trajectory Scores are linked to their Trajectory by Case and repetition, and the export ids of Scores with a repetition no longer depend on order.
+
 ## 2026-10-17
 * **Update**: [Package organization](architecture/package-organization.md) records the 0.1.1 fix: 0.1.0 had no PyPI description, so `pyproject.toml` now sets `readme`, authors, keywords, classifiers and project URLs, and the README links files by absolute URL.
 * **Update**: [Package organization](architecture/package-organization.md) records the tag-triggered PyPI publishing workflow (trusted publishing, tag must match the `pyproject.toml` version), the `scripts/setup-pypi-publishing.sh` wizard and the 0.1.0 release steps.
