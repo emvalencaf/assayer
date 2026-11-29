@@ -36,9 +36,11 @@ def test_it_starts_when_a_pull_request_into_development_becomes_ready():
 
 def test_the_same_people_may_start_it_as_the_review_on_a_release_branch():
     review = workflow("review.yml")["jobs"]["review"]["if"]
+    people = review.removesuffix(" && startsWith(github.head_ref, 'feat/factory-spec-')")
 
+    assert people != review
     assert workflow()["jobs"]["agent"]["if"] == (
-        f"{review} && startsWith(github.head_ref, 'chore/release-')"
+        f"{people} && startsWith(github.head_ref, 'chore/release-')"
     )
 
 

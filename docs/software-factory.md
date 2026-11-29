@@ -204,9 +204,10 @@ Two reviews, each with its own workflow, run and comment: the code review
 (`.github/workflows/review.yml`) and the prompt review
 (`.github/workflows/prompt-review.yml`). Informative: not required checks.
 
-- **Trigger:** the maintainer opens, reopens or marks ready a PR into `development`.
-  Drafts are skipped, and a push alone starts nothing. A release preparation (see
-  "Documentation") gets neither review: the run succeeds without calling the agent.
+- **Trigger:** the maintainer opens, reopens or marks ready a PR into `development` from a
+  `feat/factory-spec-<number>` branch. Drafts are skipped, and a push alone starts nothing.
+  On any other branch the job is skipped: that work is reviewed in the local session that
+  wrote it.
 - **Which review reads a file:** in CI, `scripts/prepare_review.py` says; the
   `prompt-review` skill states the same rules for a run by hand.
   - Prompt review: `.github/prompts/`, `docs/agents/`, the root `AGENTS.md` and
@@ -251,10 +252,10 @@ Two reviews, each with its own workflow, run and comment: the code review
 
 - **Release preparation:** a PR from `chore/release-X.Y.Z` into `development` whose changed
   files are all among `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `README.md` and
-  `.wiki/` (`scripts/release_pr.py`). With any other file it is an ordinary PR: the reviews
-  run and this task does not.
+  `.wiki/` (`scripts/release_pr.py`). With any other file it is an ordinary PR: this task does
+  not run.
 - **Trigger:** the maintainer opens, reopens or marks ready a release preparation, with
-  the conditions of the review task. Drafts are skipped and a push alone starts nothing;
+  the review task's conditions on who acts. Drafts are skipped and a push alone starts nothing;
   to run again, the maintainer turns the PR into a draft and marks it ready. No label and
   no launcher on `master`. PRs into `master` start no agent.
 - **Workflow:** `.github/workflows/document.yml`.

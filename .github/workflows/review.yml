@@ -26,13 +26,14 @@ permissions:
 jobs:
   review:
     name: Agent review
-    # Only the maintainer's actions on ready pull requests from branches of this repository.
+    # Only the maintainer's actions on the factory's ready pull requests: local sessions review
+    # their own work.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login == github.repository_owner &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
-      !github.event.pull_request.draft
+      !github.event.pull_request.draft && startsWith(github.head_ref, 'feat/factory-spec-')
     concurrency:
       group: review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
