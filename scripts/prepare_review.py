@@ -71,6 +71,11 @@ def review_of(path, third_party):
     return "prompt" if path in ("AGENTS.md", "CLAUDE.md") else "code"
 
 
+def write_has_files(output, found):
+    with output.open("a") as written:
+        written.write(f"has_files={'true' if found else 'false'}\n")
+
+
 def api(path, *flags):
     """What ``gh api`` prints, or None when GitHub does not know the path."""
     done = subprocess.run(["gh", "api", path, *flags], capture_output=True, text=True)
@@ -128,16 +133,14 @@ def main():
     if not names:
         sys.exit(f"prepare_review: empty diff between {args.base} and {args.head}")
     if is_release_preparation(args.head_ref, names):
-        with args.output.open("a") as output:
-            output.write("has_files=false\n")
+        write_has_files(args.output, False)
         print("prepare_review: a release preparation is not reviewed")
         return
     third_party = third_party_skills(args.base, args.head)
     reviews = {name: review_of(name, third_party) for name in names}
     mine = [name for name, review in reviews.items() if review == args.review]
     others = [name for name, review in reviews.items() if review not in (None, args.review)]
-    with args.output.open("a") as output:
-        output.write(f"has_files={'true' if mine else 'false'}\n")
+    write_has_files(args.output, mine)
     if not mine:
         print(f"prepare_review: nothing for the {args.review} review")
         return

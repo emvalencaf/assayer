@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from factory_check import new_objects, secrets_in
-from factory_github import write_outputs
+from factory_github import GH_CREDENTIALS, write_outputs
 from release_pr import BRANCH, WIKI, is_release_preparation
 from secret_detector import redact
 
@@ -158,18 +158,20 @@ def unpack(args):
     found = secrets_in(new_objects(commit, args.head, args.head))
     args.findings.write_text(json.dumps(found))
     head = git("rev-parse", "--verify", f"{args.head}^{{commit}}").strip()
-    publish = parents == [head] and not refused(head, commit) and not found
-    write_outputs(publish="true" if publish else "false", commit=commit)
+    # a secret is withheld in silence; any other refusal fails the job
+    if not found:
+        if parents != [head]:
+            sys.exit("document_task: nothing is published, not one commit on the pull request")
+        if bad := refused(head, commit):
+            stop(bad)
+    write_outputs(publish="false" if found else "true", commit=commit)
 
 
 def push(args):
     if not BRANCH.fullmatch(args.branch):
         sys.exit("document_task: only a release branch is pushed to")
-    # the token of GH_TOKEN, and no credential the checkout may hold; never a forced push
-    git(
-        *("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"),
-        *("push", "-q", "origin", f"{args.commit}:refs/heads/{args.branch}"),
-    )
+    # never a forced push: a branch that moved is left as it is
+    git(*GH_CREDENTIALS, "push", "-q", "origin", f"{args.commit}:refs/heads/{args.branch}")
 
 
 def main():

@@ -199,14 +199,14 @@ def publisher(repo, tmp_path):
     return elsewhere
 
 
-def unpack(run, checkout, head, package, findings):
-    run(
+def unpack(run, checkout, head, package, findings, check=True):
+    return run(
         "document_task",
         "unpack",
         *("--head", head, "--package", package, "--findings", findings),
         cwd=checkout,
+        check=check,
     )
-    return run.outputs()
 
 
 def test_the_publishing_job_accepts_the_packed_commit(run, repo, tmp_path):
@@ -215,43 +215,50 @@ def test_the_publishing_job_accepts_the_packed_commit(run, repo, tmp_path):
     write(repo, "README.md", "new readme\n")
     _, package = pack(run, repo)
 
-    outputs = unpack(run, elsewhere, head, package, tmp_path / "second.json")
+    unpack(run, elsewhere, head, package, tmp_path / "second.json")
 
-    assert outputs == {"publish": "true", "commit": (package / "head").read_text()}
+    assert run.outputs() == {"publish": "true", "commit": (package / "head").read_text()}
+
+
+def forge(repo, tmp_path, head):
+    """A package of what the repository holds on top of the head, which no pack examined."""
+    package = tmp_path / "forged"
+    package.mkdir()
+    (package / "head").write_text(head_of(repo))
+    git("bundle", "create", str(package / "commits.bundle"), "HEAD", f"^{head}", cwd=repo)
+    return package
 
 
 @pytest.mark.parametrize(
-    "files",
-    [{"scripts/tool.py": "x\n"}, {"README.md": f"{TOKEN}\n"}],
-    ids=["outside", "secret"],
+    "commits",
+    [[{"scripts/tool.py": "x\n"}], [{"README.md": "one\n"}, {"README.md": "two\n"}]],
+    ids=["outside", "two commits"],
 )
-def test_the_publishing_job_checks_the_commit_again(run, repo, tmp_path, files):
+def test_the_publishing_job_fails_on_a_commit_it_may_not_push(run, repo, tmp_path, commits):
     head = head_of(repo)
     elsewhere = publisher(repo, tmp_path)
-    forged = commit(repo, files)
-    package = tmp_path / "forged"
-    package.mkdir()
-    (package / "head").write_text(forged)
-    git("bundle", "create", str(package / "commits.bundle"), "HEAD", f"^{head}", cwd=repo)
+    for files in commits:
+        commit(repo, files)
+    package = forge(repo, tmp_path, head)
 
-    outputs = unpack(run, elsewhere, head, package, tmp_path / "second.json")
+    done = unpack(run, elsewhere, head, package, tmp_path / "second.json", check=False)
 
-    assert outputs["publish"] == "false"
+    assert done.returncode
+    assert "nothing is published" in done.stderr
+    assert run.outputs().get("publish") != "true"
 
 
-def test_the_publishing_job_accepts_only_one_commit_on_the_reviewed_head(run, repo, tmp_path):
+def test_the_publishing_job_withholds_a_secret_without_saying_so(run, repo, tmp_path):
     head = head_of(repo)
     elsewhere = publisher(repo, tmp_path)
-    commit(repo, {"README.md": "one\n"})
-    second = commit(repo, {"README.md": "two\n"})
-    package = tmp_path / "forged"
-    package.mkdir()
-    (package / "head").write_text(second)
-    git("bundle", "create", str(package / "commits.bundle"), "HEAD", f"^{head}", cwd=repo)
+    commit(repo, {"README.md": f"{TOKEN}\n"})
+    package = forge(repo, tmp_path, head)
 
-    outputs = unpack(run, elsewhere, head, package, tmp_path / "second.json")
+    done = unpack(run, elsewhere, head, package, tmp_path / "second.json")
 
-    assert outputs["publish"] == "false"
+    assert run.outputs()["publish"] == "false"
+    assert TOKEN not in done.stdout + done.stderr
+    assert json.loads((tmp_path / "second.json").read_text())[0][0] == "GitHub token format"
 
 
 def test_the_commit_is_pushed_to_the_release_branch_only(run, repo, tmp_path):
