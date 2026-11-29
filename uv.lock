@@ -1201,6 +1201,7 @@ yaml = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pyyaml" },
@@ -1226,6 +1227,7 @@ provides-extras = ["semantic", "text", "langchain", "langfuse", "langsmith", "ya
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pyyaml" },

@@ -1,0 +1,38 @@
+name: Release check
+
+# On a pull request into master: warns about unreleased changes and reports a version with
+# no CHANGELOG section (see "Releasing" in CONTRIBUTING.md). It is not a required check.
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: release-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  release-check:
+    name: Release check
+    # a pull request from a fork gets a token that cannot comment
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+      - name: Unreleased changes and CHANGELOG section
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: >-
+          uv run scripts/release.py pull-request
+          --repo "$GITHUB_REPOSITORY" --number "$NUMBER"

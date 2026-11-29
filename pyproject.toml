@@ -41,7 +41,7 @@ yaml = ["pyyaml"]
 all = ["llm-assayer-eval[semantic,text,langchain,langfuse,langsmith,yaml]"]
 
 [dependency-groups]
-dev = ["pytest", "pytest-cov", "pyyaml"]
+dev = ["packaging", "pytest", "pytest-cov", "pyyaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
