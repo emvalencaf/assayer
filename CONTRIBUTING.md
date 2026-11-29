@@ -8,9 +8,9 @@ issues, comment or open pull requests. This guide is for collaborators and their
 > `gh api -X PUT repos/emvalencaf/assayer/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
 
 > First time here? Run `scripts/setup.sh` to enable the git hooks: `pre-commit`
-> (Unicode check, ruff lint/format, comment lint, and `.wiki/` update when code
-> changes — skip the last with `SKIP_WIKI_UPDATE=1`) and `commit-msg` (enforces
-> the format below).
+> (Unicode check, ruff lint/format, comment lint, and strict validation of a staged
+> `.wiki/`) and `commit-msg` (enforces the format below). A commit does not update
+> `.wiki/`: the documentation task does it when a release is prepared.
 
 ## Branch strategy
 

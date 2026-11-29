@@ -280,9 +280,9 @@ Two reviews, each with its own workflow, run and comment: the code review
 - **No duplicate work:** one run each time the PR becomes ready; a new one cancels the run
   in progress. Not a required check.
 
-This task replaces the `.wiki/` update in `.githooks/pre-commit`, which is removed after
-its first good run (#107). The hook keeps validating a staged bundle. The wiki may lag
-between releases.
+This task replaces the `.wiki/` update that `.githooks/pre-commit` used to make: the hook
+only validates a staged bundle. The wiki may lag between releases. Until a first good run,
+the maintainer updates it by hand with the `okf` skill when the task fails.
 
 There is no retrospective task: the retrospective is the maintainer's own step
 ([why](../.out-of-scope/automated-retro.md)).
@@ -304,8 +304,8 @@ A failed run is not retried automatically: the maintainer re-runs it.
 2. Done: comment lint.
 3. Done: review task (code and prompt reviews).
 4. Done: implement task.
-5. Documentation task: built. Remove the pre-commit wiki update only after its first good
-   run (#107).
+5. Documentation task: built, and the pre-commit wiki update removed with it. Its first
+   run is still to be verified.
 
 ## Verified on a real run
 

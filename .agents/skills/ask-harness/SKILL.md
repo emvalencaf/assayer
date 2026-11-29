@@ -103,9 +103,9 @@ Skills for the project's **`.wiki/`** bundle: portable markdown with YAML frontm
 - **`/visualize <bundle-dir> [-o viz.html]`**: render the bundle as an interactive HTML graph to explore it. The output is git-ignored.
 - **`/backfill`**: reconstruct a bundle for an existing repository by event-sourcing its git history and Claude session transcripts. One-off, for repos that predate the bundle.
 
-You rarely need to run `/okf maintain` by hand: the `pre-commit` hook updates `.wiki/` when code changes without it (skip with `SKIP_WIKI_UPDATE=1`).
+You rarely need to run `/okf maintain` by hand: the software factory's documentation task updates `.wiki/` when a release is prepared, so the bundle may lag between releases ([CONTRIBUTING.md](../../../CONTRIBUTING.md#releasing)).
 
-Where it plugs into the main flow: `/query` before `/grill-with-docs` so the interview starts from what is already documented; `/okf maintain` (or the hook) after `/implement`.
+Where it plugs into the main flow: `/query` before `/grill-with-docs` so the interview starts from what is already documented; `/okf maintain` after `/implement` only when the bundle cannot wait for the next release.
 
 ## Usage
 
@@ -117,7 +117,7 @@ Not skills, but the rules every flow above ends in. Read [CONTRIBUTING.md](../..
 
 - **Branches:** cut from `development`, PR back into `development`; `development` PRs into the protected `master`.
 - **Commits:** English, `tag(subject/subsubject): summary`, a body with the why and what, and `Session-Id` plus `Co-Authored-By` trailers. `/implement` should commit in this format.
-- **Hooks:** run `scripts/setup.sh` once. `commit-msg` enforces the format; `pre-commit` checks Unicode, runs `ruff`, and keeps `.wiki/` in sync.
+- **Hooks:** run `scripts/setup.sh` once. `commit-msg` enforces the format; `pre-commit` checks Unicode, runs `ruff`, and validates a staged `.wiki/`.
 - **Standards and history:** [CODE_STANDARDS.md](../../../CODE_STANDARDS.md) is what `/code-review` measures against; add a [CHANGELOG.md](../../../CHANGELOG.md) entry with every PR.
 
 ## Precondition

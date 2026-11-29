@@ -1,4 +1,4 @@
-"""The pre-commit hook's staged-file list, through the hook itself."""
+"""The pre-commit hook: which files it checks and what it runs, through the hook itself."""
 
 import os
 import subprocess
@@ -13,6 +13,7 @@ HOOK = Path(__file__).parents[2] / ".githooks" / "pre-commit"
 STUB = """#!/usr/bin/env bash
 name=$(basename "$0")
 if [[ $name == claude ]]; then echo claude >> "$STUB_LOG"; else echo "$name $*" >> "$STUB_LOG"; fi
+[[ -z ${STUB_FAIL:-} || "$*" != *"$STUB_FAIL"* ]]
 """
 
 
@@ -53,16 +54,16 @@ def repo(tmp_path):
     return SimpleNamespace(root=root, bin=bin_dir, log=tmp_path / "log")
 
 
-def run_hook(repo, diff_renames):
+def run_hook(repo, diff_renames="true", fail=""):
     env = {
         **isolated_env(),
         "PATH": f"{repo.bin}{os.pathsep}{os.environ['PATH']}",
         "STUB_LOG": str(repo.log),
+        "STUB_FAIL": fail,
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": "diff.renames",
         "GIT_CONFIG_VALUE_0": diff_renames,
     }
-    env.pop("SKIP_WIKI_UPDATE", None)
     result = subprocess.run(
         ["bash", str(HOOK)], cwd=repo.root, env=env, capture_output=True, text=True
     )
@@ -88,13 +89,25 @@ def test_renamed_file_is_checked_under_its_new_name(repo, diff_renames, edited):
     assert "old.py" not in log
 
 
-def test_rename_only_commit_triggers_the_wiki_update(repo):
-    git(repo.root, "mv", "old.py", "new.py")
+def test_code_only_commit_calls_no_agent_and_needs_no_wiki_change(repo):
+    (repo.root / "old.py").write_text("x = 2\n", encoding="utf-8")
+    git(repo.root, "add", "old.py")
 
-    _, log = run_hook(repo, "true")
+    result, log = run_hook(repo)
 
-    assert "check_unicode.py new.py" in log
-    assert "claude" in log.splitlines()
+    assert result.returncode == 0, result.stderr
+    assert "claude" not in log.splitlines()
+    assert "okf_validate.py" not in log
+
+
+def test_staged_wiki_must_pass_strict_validation(repo):
+    (repo.root / ".wiki" / "page.md").write_text("page\n", encoding="utf-8")
+    git(repo.root, "add", ".wiki")
+
+    result, log = run_hook(repo, fail="okf_validate.py")
+
+    assert result.returncode != 0
+    assert "okf_validate.py .wiki --strict" in log
 
 
 def test_deleted_file_is_left_out(repo):
