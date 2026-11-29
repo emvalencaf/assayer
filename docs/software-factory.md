@@ -2,8 +2,7 @@
 
 Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
 protection of `master` and `development`, the comment lint, the draft pull request hook,
-the review task, and the implement task with the labels that start it (not yet put to
-work: see "Implement").
+the review task, and the implement task with the labels that start it.
 
 ## Services
 
@@ -151,9 +150,6 @@ with no label.
 
 ### Implement
 
-**Not working yet:** issue events run the workflows of `master`, so applying the label
-starts nothing until the launcher is there and the `FACTORY_TOKEN` secret exists (#95).
-
 - **Trigger:** the maintainer applies `ai-sdlc:implement` to a spec (see "Handing a spec
   to the factory").
 - **Workflows:** `implement.yml` is the launcher, which only calls `implement-run.yml` at
@@ -290,7 +286,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
    required approvals, since a solo maintainer cannot approve their own PR).
 2. Done: comment lint.
 3. Done: review task (code and prompt reviews).
-4. Implement task: built; putting it to work is #95.
+4. Done: implement task.
 5. Documentation task; remove the pre-commit wiki update only after its first good run.
 6. Retro task.
 
@@ -305,16 +301,24 @@ The first review run (pull request #76) showed that:
 - the agent and its subagents ran on Sonnet, used only `Read`, `Grep`, `Glob` and
   `Agent`, and read the PR's copies in `.claude-pr/`.
 
+The first implement runs (pull requests #102, of a spec without sub-issues, and #103,
+resumed after a skipped ticket) showed that:
+
+- an issue event on `master` runs the reusable workflow at `@development`, and the Claude
+  action works under that event;
+- marking the pull request ready with the fine-grained token starts the review;
+- the transcripts are saved under `implement/`;
+- the second run of #103 used the same branch and pull request;
+- merging closed the delivered tickets and the spec.
+
 ## To verify while building
 
 - The runs of a pull request opened with the default `GITHUB_TOKEN` wait for approval,
   and the repository does not let Actions create pull requests; the documentation task
   needs another identity, as the implement task does.
-- Implement, on a first real run (#95): a reusable workflow called at `@development` from
-  an issue event, and the Claude action under that event; whether a push that brings
-  workflow changes merged from `development` is accepted without the workflows
-  permission; that the fine-grained token can mark a pull request ready and that this
-  starts the reviews.
+- Implement, on a resumed run with something to merge: that the branch receives
+  `development` first, and whether a push that brings workflow changes merged from
+  `development` is accepted without the workflows permission.
 - Whether skills marked `disable-model-invocation` (`retro`) run from the action's prompt.
 - Anthropic's consumer terms on automated use of a subscription were checked by the
   maintainer, who found this use allowed (#72).
