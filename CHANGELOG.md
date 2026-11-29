@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 - A merge into `master` whose version has no `vX.Y.Z` tag now releases it (#91): the publish workflow runs the tests, installs and imports the built wheel, checks that the commit is on `master`, that the CHANGELOG has a section for the version and that the version is not lower than the latest tag, waits for the approval of the `pypi` environment, publishes to PyPI and only then creates the tag and a GitHub Release (marked pre-release for versions such as `0.2.0rc1`) with that section, the wheel and the sdist. Re-running completes a missing tag or Release without uploading again, and a newer run cancels an older one that has not started publishing. A tag pushed by hand goes through the same checks. The pull request into `master` gets a `Release check` job, and both it and the run after the merge warn about unreleased changes. The maintainer runs `scripts/setup-pypi-publishing.sh` again after the merge, to set the required reviewer and the deployment rules of the environment; until then nothing waits for approval.
 - The software factory's documentation task (#65): on a release preparation pull request (`chore/release-X.Y.Z` into `development`, changing only `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `README.md` and `.wiki/`) that becomes ready, an agent with no shell updates `.wiki/` and `README.md` with what changed since the latest release tag, and a separate job commits it to the pull request (`.github/workflows/document.yml`). Neither review runs on such a pull request. The wiki now declares its scope, gains a software factory section and a real getting started page, and drops its skills pages. The first real run is on the next release preparation.

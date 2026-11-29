@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-11-29
+* **Update**: [Package organization](architecture/package-organization.md) records that PyPI publishing now starts from a merge into `master` with an untagged version, waits for approval, and creates the tag and GitHub Release only after the upload (0.2.0).
 * **Update**: The [root index](index.md) declares the scope of the bundle: the `assayer` package, the examples, the software factory and the getting started guide, with no skills. The `usage-report` page and the skills index are removed.
 * **Addition**: Documented the software factory: [tasks](factory/tasks.md) and [safeguards](factory/safeguards.md) (#65).
 * **Update**: [Getting started](getting-started.md) replaces the scaffold placeholder with how to install and run a first Experiment.
