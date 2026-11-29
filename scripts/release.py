@@ -32,7 +32,7 @@ from packaging.version import InvalidVersion, Version
 
 DISTRIBUTION = "llm-assayer-eval"
 PACKAGE = "assayer"
-WARNING = "<!-- release-warning -->"
+WARNING_MARKER = "<!-- release-warning -->"
 # the jobs of publish.yml that change something outside the run
 PUBLISHING = ("Publish to PyPI", "GitHub Release")
 
@@ -73,7 +73,23 @@ def tag_commit(tag):
         capture_output=True,
         text=True,
     )
+    # 1 is how --quiet says the ref does not exist
+    if done.returncode not in (0, 1):
+        fail(f"git rev-parse failed: {done.stderr.strip()}")
     return done.stdout.strip() or None
+
+
+def parsed(version):
+    try:
+        return Version(version)
+    except InvalidVersion:
+        fail(f"the version {version!r} in pyproject.toml is not a valid version")
+
+
+def check_not_lower(version):
+    tags = version_tags()
+    if tags and parsed(version) < tags[-1][0]:
+        fail(f"the version {version} is lower than the latest tag {tags[-1][1]}")
 
 
 def changelog_section(version):
@@ -111,9 +127,13 @@ def indexed_files(version):
     return {file["filename"]: file for file in json.loads(found)["urls"]}
 
 
-def uploaded(version):
-    names = indexed_files(version)
+def has_distribution(names):
+    """Whether the file names hold both a wheel and an sdist."""
     return all(any(name.endswith(end) for name in names) for end in (".whl", ".tar.gz"))
+
+
+def uploaded_assets(release):
+    return {asset["name"] for asset in release["assets"] if asset["state"] == "uploaded"}
 
 
 def releases_of(repo, tag):
@@ -129,11 +149,7 @@ def unreleased_changes():
         return None
     latest, tag = tags[-1]
     now = project()
-    try:
-        same = Version(now["version"]) == latest
-    except InvalidVersion:
-        return None
-    if not same:
+    if parsed(now["version"]) != latest:
         return None
     then = project(tag)
 
@@ -164,16 +180,27 @@ def summarize(text):
             summary.write(f"{text}\n")
 
 
-def mode_of(repo, version, tag, sha, from_tag):
+def mode_of(repo, version, tag, sha, from_tag, attempt):
     tagged = tag_commit(tag)
     if tagged and not from_tag and tagged != sha:
         return "none"
-    published = uploaded(version)
+    published = has_distribution(indexed_files(version))
     if not tagged:
-        return "complete" if published else "publish"
+        if not published:
+            return "publish"
+        # only a re-run can be the run that uploaded it
+        if attempt == 1:
+            fail(
+                f"{version} is on the package index but has no tag. Re-run the failed jobs of "
+                f"the run that uploaded it, or push the tag {tag} on the commit it was built from"
+            )
+        return "complete"
     if published:
-        done = any(not release["draft"] for release in releases_of(repo, tag))
-        return "none" if done else "complete"
+        released = any(
+            not release["draft"] and has_distribution(uploaded_assets(release))
+            for release in releases_of(repo, tag)
+        )
+        return "none" if released else "complete"
     # the push of a tag publishes it; a merge whose version is tagged never does
     return "publish" if from_tag else "none"
 
@@ -185,16 +212,14 @@ def plan(args):
     pushed = args.ref.removeprefix("refs/tags/")
     if from_tag and pushed != tag:
         fail(f"the tag {pushed} does not match the version {version} in pyproject.toml")
-    mode = mode_of(args.repo, version, tag, args.sha, from_tag)
+    mode = mode_of(args.repo, version, tag, args.sha, from_tag, args.attempt)
     if mode != "none":
         on_master = ["git", "merge-base", "--is-ancestor", args.sha, args.master]
         if subprocess.run(on_master).returncode:
             fail(f"the commit {args.sha} is not on master")
         if changelog_section(version) is None:
             fail(missing_section(version))
-        tags = version_tags()
-        if tags and Version(version) < tags[-1][0]:
-            fail(f"the version {version} is lower than the latest tag {tags[-1][1]}")
+        check_not_lower(version)
     if not from_tag and (warning := unreleased_changes()):
         print(f"::warning::{warning}")
         summarize(f"> [!WARNING]\n> {warning}")
@@ -206,11 +231,11 @@ def pull_request(args):
     found = [
         one
         for one in pages(f"repos/{args.repo}/issues/{args.number}/comments?per_page=100")
-        if one["user"]["login"] == BOT and one["body"].startswith(WARNING)
+        if one["user"]["login"] == BOT and one["body"].startswith(WARNING_MARKER)
     ]
     if warning:
         print(f"::warning file=pyproject.toml::{warning}")
-        body = f"{WARNING}\n> [!WARNING]\n> {warning}"
+        body = f"{WARNING_MARKER}\n> [!WARNING]\n> {warning}"
         if found:
             path = f"repos/{args.repo}/issues/comments/{found[0]['id']}"
             api(path, "-X", "PATCH", "-f", f"body={body}")
@@ -232,11 +257,23 @@ def publishing(jobs):
     )
 
 
+def runs_of_publish(repo, query):
+    path = f"repos/{repo}/actions/workflows/publish.yml/runs?{query}"
+    return get(path)["workflow_runs"]
+
+
 def supersede(args):
-    """Cancel older runs, so that nobody can approve a stale build."""
-    runs = get(f"repos/{args.repo}/actions/workflows/publish.yml/runs?per_page=50")
-    for run in runs["workflow_runs"]:
+    """Cancel older runs, so that nobody can approve a stale build.
+
+    A merge does not replace the run of a hand-pushed tag of its own version: the merge
+    publishes nothing for a tagged version, so nothing else would.
+    """
+    tag = f"v{project()['version']}"
+    spared = tag if not args.ref.startswith("refs/tags/") and tag_commit(tag) else None
+    for run in runs_of_publish(args.repo, "per_page=50"):
         if run["status"] == "completed" or run["run_number"] >= args.run_number:
+            continue
+        if spared and run["head_branch"] == spared:
             continue
         jobs = get(f"repos/{args.repo}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
         if publishing(jobs):
@@ -290,7 +327,13 @@ def verify_published(args):
 
 
 def upload_check(args):
+    """Whether to upload; asked after the approval, which a re-run can reach late."""
     version = project()["version"]
+    check_not_lower(version)
+    if not args.ref.startswith("refs/tags/"):
+        runs = runs_of_publish(args.repo, "branch=master&per_page=50")
+        if any(run["run_number"] > args.run_number for run in runs):
+            fail("a newer merge into master has its own run: approve that one instead")
     indexed = indexed_files(version)
     missing = False
     for file in sorted(args.dist.iterdir()):
@@ -335,15 +378,15 @@ def github_release(args):
         fail(f"the tag {tag} points to another commit than the one released")
     Path("notes.md").write_text(f"{section}\n", encoding="utf-8")
     notes = ["--title", tag, "--notes-file", "notes.md"]
-    if Version(version).is_prerelease:
+    if parsed(version).is_prerelease:
         notes.append("--prerelease")
     files = {file.name: str(file) for file in sorted(args.dist.iterdir())}
     found = releases_of(args.repo, tag)
     if not found:
         gh_release(args.repo, "create", tag, *files.values(), "--verify-tag", *notes)
         return
-    there = {asset["name"] for asset in found[0]["assets"] if asset["state"] == "uploaded"}
-    if missing := [path for name, path in files.items() if name not in there]:
+    present = uploaded_assets(found[0])
+    if missing := [path for name, path in files.items() if name not in present]:
         gh_release(args.repo, "upload", tag, *missing, "--clobber")
     if found[0]["draft"]:
         gh_release(args.repo, "edit", tag, "--draft=false", *notes)
@@ -358,6 +401,7 @@ def main():
     command.add_argument("--ref", required=True)
     command.add_argument("--sha", required=True)
     command.add_argument("--master", default="origin/master")
+    command.add_argument("--attempt", type=int, default=1)
     command.set_defaults(run=plan)
 
     command = commands.add_parser("pull-request")
@@ -368,12 +412,19 @@ def main():
     command = commands.add_parser("supersede")
     command.add_argument("--repo", required=True)
     command.add_argument("--run-number", required=True, type=int)
+    command.add_argument("--ref", required=True)
     command.set_defaults(run=supersede)
 
-    for name, run in (("verify-published", verify_published), ("upload-check", upload_check)):
-        command = commands.add_parser(name)
-        command.add_argument("dist", type=Path)
-        command.set_defaults(run=run)
+    command = commands.add_parser("verify-published")
+    command.add_argument("dist", type=Path)
+    command.set_defaults(run=verify_published)
+
+    command = commands.add_parser("upload-check")
+    command.add_argument("--repo", required=True)
+    command.add_argument("--ref", required=True)
+    command.add_argument("--run-number", required=True, type=int)
+    command.add_argument("dist", type=Path)
+    command.set_defaults(run=upload_check)
 
     command = commands.add_parser("github-release")
     command.add_argument("--repo", required=True)

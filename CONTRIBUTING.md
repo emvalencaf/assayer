@@ -69,9 +69,12 @@ waits for an approval.
 A PyPI release cannot be overwritten, only yanked, so the approval is the point of no return.
 
 - **Rejected or never approved:** no tag is created, so the next merge into `master` offers the
-  same version again, built from the newer commit. A newer run cancels one still waiting.
+  same version again, built from the newer commit. A newer run cancels one still waiting, and
+  re-running the replaced one uploads nothing. A merge does not cancel the run of a tag pushed
+  by hand for its own version.
 - **The tag or the Release failed after the upload:** re-run the failed jobs of that run. It
-  creates only what is missing and uploads nothing.
+  creates only what is missing and uploads nothing. A later merge fails rather than tag a commit
+  that may not be the one uploaded.
 - **A tag pushed by hand** (`git tag vX.Y.Z && git push origin vX.Y.Z` on a commit of `master`)
   still releases, with the same checks and approval, and must match the version. If that release
   is rejected, delete the tag: a merge whose version is tagged publishes nothing.

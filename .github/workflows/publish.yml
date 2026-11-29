@@ -35,12 +35,13 @@ jobs:
       - name: Cancel older runs that are not publishing yet
         run: >-
           uv run scripts/release.py supersede
-          --repo "$GITHUB_REPOSITORY" --run-number "$GITHUB_RUN_NUMBER"
+          --repo "$GITHUB_REPOSITORY" --run-number "$GITHUB_RUN_NUMBER" --ref "$GITHUB_REF"
       - id: plan
         name: Decide what to release
         run: >-
           uv run scripts/release.py plan
           --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --sha "$(git rev-parse HEAD)"
+          --attempt "$GITHUB_RUN_ATTEMPT"
 
   test:
     name: Tests
@@ -93,10 +94,12 @@ jobs:
     environment: pypi
     permissions:
       contents: read
+      actions: read # looks for a newer run
       id-token: write # trusted publishing
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0 # the tags
           persist-credentials: false
       - uses: astral-sh/setup-uv@v5
         with:
@@ -107,7 +110,11 @@ jobs:
           path: dist/
       - id: check
         name: Compare the build with what PyPI already has
-        run: uv run scripts/release.py upload-check dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uv run scripts/release.py upload-check
+          --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --run-number "$GITHUB_RUN_NUMBER" dist
       - uses: pypa/gh-action-pypi-publish@release/v1
         if: steps.check.outputs.upload == 'true'
         with:

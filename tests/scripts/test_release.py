@@ -54,6 +54,8 @@ class World:
         home.mkdir()
         self.run = Runner(home)
         self.run.data[RELEASES] = []
+        runs = f"{ROOT_PATH}/actions/workflows/publish.yml/runs?branch=master&per_page=50"
+        self.run.data[runs] = {"workflow_runs": []}
         self.index = tmp_path / "index"
         self.index.mkdir()
         handler = functools.partial(Quiet, directory=str(self.index))
@@ -85,11 +87,14 @@ class World:
     def __call__(self, *args, **kwargs):
         return self.run("release", *args, cwd=self.repo, **kwargs)
 
-    def plan(self, ref="refs/heads/master", check=True):
+    def plan(self, ref="refs/heads/master", check=True, attempt=1):
         sha = git("rev-parse", "HEAD", cwd=self.repo)
-        return self(
-            "plan", "--repo", REPO, "--ref", ref, "--sha", sha, "--master", "master", check=check
-        )
+        where = ("--repo", REPO, "--ref", ref, "--sha", sha, "--master", "master")
+        return self("plan", *where, "--attempt", attempt, check=check)
+
+    def upload_check(self, ref="refs/heads/master", check=True):
+        where = ("--repo", REPO, "--ref", ref, "--run-number", "5")
+        return self("upload-check", *where, "dist", check=check)
 
 
 @pytest.fixture
@@ -203,13 +208,23 @@ def test_versions_are_ordered_as_versions_not_as_strings(world, latest, version)
 # plan: finishing a release whose upload already happened
 
 
-def test_a_version_on_the_index_without_a_tag_is_completed_not_uploaded(world):
+def test_a_re_run_completes_a_version_uploaded_but_not_tagged(world):
     world.commit(files("0.2.0"))
     world.publish("0.2.0", distribution("0.2.0"))
 
-    world.plan()
+    world.plan(attempt=2)
 
     assert world.run.outputs()["mode"] == "complete"
+
+
+def test_a_new_run_does_not_tag_a_commit_that_may_not_be_the_one_uploaded(world):
+    world.commit(files("0.2.0"))
+    world.publish("0.2.0", distribution("0.2.0"))
+
+    done = world.plan(check=False)
+
+    assert done.returncode == 1
+    assert "is on the package index but has no tag" in done.stderr
 
 
 def test_a_tag_on_this_commit_without_a_github_release_is_completed(world):
@@ -225,11 +240,26 @@ def test_a_tag_on_this_commit_without_a_github_release_is_completed(world):
 def test_a_finished_release_does_nothing(world, ref):
     world.commit(files("0.2.0"), tag="v0.2.0")
     world.publish("0.2.0", distribution("0.2.0"))
-    world.run.data[RELEASES] = [{"tag_name": "v0.2.0", "draft": False, "assets": []}]
+    world.run.data[RELEASES] = [release_with(*names("0.2.0"))]
 
     world.plan(ref=ref)
 
     assert world.run.outputs()["mode"] == "none"
+
+
+def release_with(*assets, draft=False):
+    listed = [{"name": name, "state": "uploaded"} for name in assets]
+    return {"tag_name": "v0.2.0", "draft": draft, "assets": listed}
+
+
+def test_a_release_that_lacks_a_file_is_completed(world):
+    world.commit(files("0.2.0"), tag="v0.2.0")
+    world.publish("0.2.0", distribution("0.2.0"))
+    world.run.data[RELEASES] = [release_with(names("0.2.0")[0])]
+
+    world.plan()
+
+    assert world.run.outputs()["mode"] == "complete"
 
 
 def test_a_partial_upload_is_published_again_not_completed(world):
@@ -392,7 +422,7 @@ def test_a_version_the_index_does_not_have_is_uploaded(world):
     world.commit(files("0.2.0"))
     dist(world, distribution("0.2.0"))
 
-    world("upload-check", "dist")
+    world.upload_check()
 
     assert world.run.outputs() == {"upload": "true"}
 
@@ -404,7 +434,7 @@ def test_the_rest_of_a_partial_upload_of_the_same_files_is_uploaded(world):
     name = names("0.2.0")[0]
     world.publish("0.2.0", {name: built[name]})
 
-    world("upload-check", "dist")
+    world.upload_check()
 
     assert world.run.outputs() == {"upload": "true"}
 
@@ -415,7 +445,7 @@ def test_files_the_index_already_has_are_not_uploaded_again(world):
     dist(world, built)
     world.publish("0.2.0", built)
 
-    world("upload-check", "dist")
+    world.upload_check()
 
     assert world.run.outputs() == {"upload": "false"}
 
@@ -425,10 +455,47 @@ def test_another_build_of_the_version_on_the_index_stops_the_upload(world):
     dist(world, distribution("0.2.0", source="new"))
     world.publish("0.2.0", distribution("0.2.0"))
 
-    done = world("upload-check", "dist", check=False)
+    done = world.upload_check(check=False)
 
     assert done.returncode == 1
     assert "another build" in done.stderr
+
+
+def master_runs(world, *numbers):
+    path = f"{ROOT_PATH}/actions/workflows/publish.yml/runs?branch=master&per_page=50"
+    world.run.data[path] = {"workflow_runs": [{"id": n, "run_number": n} for n in numbers]}
+
+
+def test_a_re_run_of_a_merge_that_a_newer_merge_replaced_uploads_nothing(world):
+    world.commit(files("0.2.0"))
+    dist(world, distribution("0.2.0"))
+    master_runs(world, 6, 5)
+
+    done = world.upload_check(check=False)
+
+    assert done.returncode == 1
+    assert "a newer merge into master" in done.stderr
+
+
+def test_a_hand_pushed_tag_is_not_replaced_by_a_merge(world):
+    world.commit(files("0.2.0"), tag="v0.2.0")
+    dist(world, distribution("0.2.0"))
+    master_runs(world, 6)
+
+    world.upload_check(ref="refs/tags/v0.2.0")
+
+    assert world.run.outputs() == {"upload": "true"}
+
+
+def test_a_version_overtaken_while_waiting_is_not_uploaded(world):
+    world.commit(files("0.3.0"), tag="v0.3.0")
+    world.commit(files("0.2.0"))
+    dist(world, distribution("0.2.0"))
+
+    done = world.upload_check(check=False)
+
+    assert done.returncode == 1
+    assert "lower than the latest tag v0.3.0" in done.stderr
 
 
 def test_completing_a_release_takes_the_files_of_the_index(world):
@@ -548,13 +615,16 @@ def jobs_of(world, number, **jobs):
     }
 
 
-def cancelled(world, *runs):
+def cancelled(world, *runs, ref="refs/heads/master", branch="master"):
+    if not (world.repo / "pyproject.toml").exists():
+        world.commit(files("0.2.0"))
     world.run.data[RUNS] = {
         "workflow_runs": [
-            {"id": number, "run_number": number, "status": status} for number, status in runs
+            {"id": number, "run_number": number, "status": status, "head_branch": branch}
+            for number, status in runs
         ]
     }
-    world("supersede", "--repo", REPO, "--run-number", "5")
+    world("supersede", "--repo", REPO, "--run-number", "5", "--ref", ref)
     return [call[1] for call in world.run.writes()]
 
 
@@ -586,6 +656,23 @@ def test_a_publication_in_progress_is_not_interrupted(world, jobs):
     jobs_of(world, 3, **jobs)
 
     assert cancelled(world, (3, "in_progress")) == []
+
+
+def test_a_merge_leaves_the_run_of_the_hand_pushed_tag_of_its_version(world):
+    world.commit(files("0.2.0"), tag="v0.2.0")
+    jobs_of(world, 3, publish=("waiting", None))
+
+    assert cancelled(world, (3, "waiting"), branch="v0.2.0") == []
+
+
+@pytest.mark.parametrize(
+    ("ref", "branch"), [("refs/heads/master", "v0.1.0"), ("refs/tags/v0.2.0", "v0.2.0")]
+)
+def test_an_older_tag_run_is_cancelled_by_another_version_or_a_newer_tag(world, ref, branch):
+    world.commit(files("0.2.0"), tag="v0.2.0")
+    jobs_of(world, 3, publish=("waiting", None))
+
+    assert cancelled(world, (3, "waiting"), ref=ref, branch=branch) == [cancel_of(3)]
 
 
 def test_finished_newer_and_current_runs_are_left_alone(world):

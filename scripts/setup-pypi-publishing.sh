@@ -272,7 +272,7 @@ else
   SKIPPED+=("Environment '$ENVIRONMENT': reviewer and deployment rules (Settings > Environments)")
 fi
 open_url "https://github.com/$REPO_SLUG/settings/environments"
-step "Check that the reviewer and the two deployment rules are listed."
+step "Check that the reviewer is listed, and no deployment rule but those two."
 note "Without a required reviewer, a merge into master publishes with no approval."
 pause "Environment ready? Press Enter"
 
