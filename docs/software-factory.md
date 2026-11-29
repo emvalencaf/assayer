@@ -259,7 +259,7 @@ Two reviews, each with its own workflow, run and comment: the code review
   no launcher on `master`. PRs into `master` start no agent.
 - **Workflow:** `.github/workflows/document.yml`.
 - **Does:** reads the changes from the latest release tag `vX.Y.Z`, ancestor or not, to the
-  head of the PR; maintains `.wiki/` with the `okf` skill, within the scope that
+  head of the PR (the job fails when there is no such tag); maintains `.wiki/` with the `okf` skill, within the scope that
   `.wiki/index.md` declares; updates `README.md` only where the release made it wrong or
   incomplete, keeping the sections of `CODE_STANDARDS.md`. The prompt is
   `.github/prompts/document.md`.

@@ -75,6 +75,15 @@ def test_the_wiki_is_validated_by_a_plain_step_before_anything_is_packed():
     assert steps.index("pack") < steps.index("Hand the package over")
 
 
+def test_a_failed_validation_stops_everything_that_publishes():
+    # a step runs after a failed one only if it says so
+    assert "continue-on-error" not in named("agent", "validate")
+    for name in ("pack", "Hand the package over"):
+        condition = named("agent", name)["if"]
+        for status in ("always()", "failure()", "cancelled()"):
+            assert status not in condition, name
+
+
 def test_what_runs_after_the_agent_was_copied_before_it():
     steps = order("agent")
 

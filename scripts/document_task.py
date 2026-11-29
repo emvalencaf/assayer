@@ -100,14 +100,14 @@ def links(parent, commit):
     ]
 
 
-def refused(parent, commit):
+def refused_paths(parent, commit):
     """Why the commit may not be published: paths outside the documentation, or links."""
     listed = git("diff-tree", "-r", "--no-renames", "--name-only", "-z", parent, commit)
     outside = [path for path in names_of(listed) if not publishable(path)]
     return outside + links(parent, commit)
 
 
-def left_by_the_agent():
+def agent_changes():
     status = git("status", "--porcelain", "--no-renames", "--untracked-files=all", "-z")
     paths = [entry[3:] for entry in names_of(status)]
     return [p for p in paths if p not in ACTION_FILES and not p.startswith(ACTION_FOLDERS)]
@@ -118,9 +118,16 @@ def stop(paths):
     sys.exit(f"document_task: nothing is published, the run may not change: {listed}")
 
 
+def record_secrets(commit, head, findings):
+    """Write to ``findings`` the secrets the commit adds to the head, and return them."""
+    found = secrets_in(new_objects(commit, head, head))
+    findings.write_text(json.dumps(found))
+    return found
+
+
 def pack(args):
     args.findings.write_text("[]")
-    left = left_by_the_agent()
+    left = agent_changes()
     if outside := [path for path in left if not publishable(path)]:
         stop(outside)
     if not left:
@@ -137,10 +144,9 @@ def pack(args):
     )
     git(*IDENTITY, "commit", "-q", "--no-verify", "-m", message)
     commit = git("rev-parse", "HEAD").strip()
-    if bad := refused(args.head, commit):
+    if bad := refused_paths(args.head, commit):
         stop(bad)
-    found = secrets_in(new_objects(commit, args.head, args.head))
-    args.findings.write_text(json.dumps(found))
+    found = record_secrets(commit, args.head, args.findings)
     write_outputs(publish="false" if found else "true")
     if found:
         return
@@ -155,14 +161,13 @@ def unpack(args):
     packed = (args.package / "head").read_text().strip()
     commit = git("rev-parse", "--verify", f"{packed}^{{commit}}").strip()
     parents = git("rev-list", "--parents", "-n", "1", commit).split()[1:]
-    found = secrets_in(new_objects(commit, args.head, args.head))
-    args.findings.write_text(json.dumps(found))
+    found = record_secrets(commit, args.head, args.findings)
     head = git("rev-parse", "--verify", f"{args.head}^{{commit}}").strip()
     # a secret is withheld in silence; any other refusal fails the job
     if not found:
         if parents != [head]:
             sys.exit("document_task: nothing is published, not one commit on the pull request")
-        if bad := refused(head, commit):
+        if bad := refused_paths(head, commit):
             stop(bad)
     write_outputs(publish="false" if found else "true", commit=commit)
 

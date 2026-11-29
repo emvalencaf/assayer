@@ -112,7 +112,9 @@ Co-Authored-By: <model name> <noreply@anthropic.com>
   change. It is the UUID in the session's scratchpad path and transcript
   filename. Omit the line when the commit was not made in a Claude Code session.
 - `Co-Authored-By` (required) names the model that co-authored the commit, exactly as given
-  in the session's attribution instructions.
+  in the session's attribution instructions. The software factory's documentation task
+  is given only a model alias and no attribution, so its commits name the family:
+  `Claude Sonnet`.
 
 ### Example
 
