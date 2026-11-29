@@ -9,10 +9,8 @@ import pytest
 
 HOOK = Path(__file__).parents[2] / ".githooks" / "pre-commit"
 
-# `claude` is logged by name only: its argument is a multi-line prompt that holds the diff.
 STUB = """#!/usr/bin/env bash
-name=$(basename "$0")
-if [[ $name == claude ]]; then echo claude >> "$STUB_LOG"; else echo "$name $*" >> "$STUB_LOG"; fi
+echo "$(basename "$0") $*" >> "$STUB_LOG"
 [[ -z ${STUB_FAIL:-} || "$*" != *"$STUB_FAIL"* ]]
 """
 
@@ -96,7 +94,7 @@ def test_code_only_commit_calls_no_agent_and_needs_no_wiki_change(repo):
     result, log = run_hook(repo)
 
     assert result.returncode == 0, result.stderr
-    assert "claude" not in log.splitlines()
+    assert not any(line.startswith("claude") for line in log.splitlines())
     assert "okf_validate.py" not in log
 
 

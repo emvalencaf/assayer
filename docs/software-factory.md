@@ -281,8 +281,8 @@ Two reviews, each with its own workflow, run and comment: the code review
   in progress. Not a required check.
 
 This task replaces the `.wiki/` update that `.githooks/pre-commit` used to make: the hook
-only validates a staged bundle. The wiki may lag between releases. Until a first good run,
-the maintainer updates it by hand with the `okf` skill when the task fails.
+only validates a staged bundle. The wiki may lag between releases. If the task fails, the
+maintainer can update the wiki by hand with the `okf` skill.
 
 There is no retrospective task: the retrospective is the maintainer's own step
 ([why](../.out-of-scope/automated-retro.md)).
