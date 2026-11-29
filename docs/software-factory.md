@@ -48,8 +48,8 @@ also as they appear inside JSON. No step gets a secret in order to detect it.
   metadata, and the agent's execution file and answer. It compares the deploy key and the
   job's `GITHUB_TOKEN` by value. The subscription token is found by its format only, since
   no step but the agent's receives it. It runs when the agent step failed or was cancelled.
-- **Publishing:** the implement, fix review and documentation tasks also examine what they are about
-  to publish, and publish nothing on a finding (see "Tasks"). The finding goes to the
+- **Publishing:** the implement, fix review and documentation tasks also examine
+  what they are about to publish, and publish nothing on a finding (see "Tasks"). The finding goes to the
   alert.
 - **On a finding:** what is pushed holds `[REDACTED: <name or format>]` in place of the
   value. The same push adds `alerts/<date>-<run_id>-<task>-<hash>.md`, naming the task,
@@ -293,6 +293,12 @@ Two reviews, each with its own workflow, run and comment: the code review
   the label again. A failed or timed-out agent still publishes what it committed, and the
   report says that the run did not finish. A failed or timed-out CI is only stated there.
 - **Agent limits and tokens:** those of the implement task. Transcripts under `fix-review/`.
+- **Which version of the repository:** on a `pull_request` event the Claude action replaces
+  `.claude/`, `AGENTS.md`, `CLAUDE.md` and other configuration with the base branch's copies.
+  The agent's first step restores the branch's own, since findings can be about them and a
+  commit would otherwise revert them. This is an instruction, not a technical barrier.
+- **Running again:** apply the label. "Re-run failed jobs" skips admission, so it neither
+  sets `ai-sdlc:in-progress` nor counts in the queue; only the maintainer's starts a session.
 - **Triggers next:** CI. No review: the maintainer asks for one by turning the pull request
   into a draft and marking it ready.
 - **Human re-enters:** reads the report, asks for another review or merges.
@@ -389,7 +395,8 @@ The first documentation run (pull request #115, the preparation of 0.2.0) showed
 
 - Fix review, on its first run: that the `pull_request` label event runs the workflow with
   no launcher on `master`; that the job's `GITHUB_TOKEN` labels and comments on the pull
-  request; that the push starts CI and no review.
+  request; that the push starts CI and no review; that the agent restores the checkout and
+  commits none of the action's replacements.
 - Documentation, on a release that makes the README wrong or incomplete: that the agent can
   write to `README.md` with the path rules of `--allowedTools`.
 - Implement, on a resumed run with something to merge: that the branch receives

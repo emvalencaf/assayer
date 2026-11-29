@@ -192,9 +192,18 @@ def test_the_report_says_how_the_run_ended(run, repo, facts, said):
     assert "<!-- factory-handoff -->" in body
 
 
-@pytest.mark.parametrize("found", [None, "not json", '{"items": [{"status": "odd"}]}'])
+@pytest.mark.parametrize("found", [None, "not json", '{"items": 3}'])
 def test_a_missing_or_unreadable_report_is_named(run, repo, found):
     assert "missing or unreadable" in report(run, package(repo, found))
+
+
+def test_one_unreadable_item_does_not_hide_the_others(run, repo):
+    items = [item("done"), item("odd"), {"status": "done"}]
+
+    body = report(run, package(repo, items))
+
+    assert "- done (code review) `a.py`: the name is wrong\n" in body
+    assert "Items of the report that could not be read: 2." in body
 
 
 def test_the_agent_cannot_forge_a_factory_marker_in_an_item(run, repo):

@@ -38,6 +38,18 @@ def test_only_a_label_on_a_pull_request_of_this_repository_starts_the_task():
         assert "needs.start.outputs.admitted == 'true'" in caller["jobs"][job]["if"]
 
 
+def test_a_re_run_that_skips_admission_still_needs_the_maintainer():
+    session = workflow("fix-review.yml")["jobs"]["session"]
+
+    assert "github.triggering_actor == github.repository_owner" in session["if"]
+
+
+def test_the_prompt_undoes_what_the_action_restores_from_the_base_branch():
+    prompt = (ROOT / ".github/prompts/fix-review.md").read_text()
+
+    assert "git reset --hard && git clean -fd" in prompt
+
+
 def test_fix_and_implement_runs_share_one_queue():
     fix = jobs("fix-review.yml")["session"]["concurrency"]
 

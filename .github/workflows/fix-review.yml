@@ -49,7 +49,10 @@ jobs:
   session:
     name: Session
     needs: start
-    if: needs.start.outputs.admitted == 'true'
+    # a re-run of the failed jobs keeps the admission, so who asks is checked again
+    if: >-
+      needs.start.outputs.admitted == 'true' &&
+      github.triggering_actor == github.repository_owner
     # the group of implement-run.yml: one queue, so the two never write a branch at once
     concurrency:
       group: factory-implement

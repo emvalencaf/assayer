@@ -259,8 +259,8 @@ def report_on_spec(args):
             left.append(f"- #{number} ({status}): {reason}")
     if left:
         parts.append("Tickets left:\n\n" + "\n".join(left))
-    if handoff := read_text(args.package, "handoff.md"):
-        parts.append(f"## Handoff\n\n{HANDOFF}\n{MARKERS.sub('', handoff)}")
+    if handoff := handoff_part(args.package):
+        parts.append(handoff)
     github.comment(args.repo, args.number, "\n\n".join(parts))
 
 
@@ -268,23 +268,40 @@ def line_of(text):
     return " ".join(str(text).split())
 
 
-def read_items(package):
-    """The lines of the findings and instructions the agent reports, or None."""
+def item_line(item):
+    """The line of one finding or instruction, or None when it is not as the prompt says."""
     try:
-        lines = []
-        for item in json.loads(read_text(package, "report.json"))["items"]:
-            if item["status"] not in FIX_STATUSES:
-                return None
-            line = (
-                f"- {item['status']} ({line_of(item['source'])}) "
-                f"`{line_of(item['file']) or 'no file'}`: {line_of(item['summary'])}"
-            )
-            if reason := line_of(item.get("reason", "")):
-                line += f". Reason: {reason}"
-            lines.append(line)
-        return lines
-    except (ValueError, LookupError, TypeError, AttributeError):
+        if item["status"] not in FIX_STATUSES:
+            return None
+        line = (
+            f"- {item['status']} ({line_of(item['source'])}) "
+            f"`{line_of(item['file']) or 'no file'}`: {line_of(item['summary'])}"
+        )
+        if reason := line_of(item.get("reason", "")):
+            line += f". Reason: {reason}"
+        return line
+    except (LookupError, TypeError, AttributeError):
         return None
+
+
+def read_items(package):
+    """What the report says of the findings and instructions, as parts of a comment."""
+    try:
+        items = list(json.loads(read_text(package, "report.json"))["items"])
+    except (ValueError, LookupError, TypeError):
+        return ["The report of the run is missing or unreadable."]
+    lines = [line for item in items if (line := item_line(item))]
+    parts = [MARKERS.sub("", "\n".join(lines))] if lines else []
+    if bad := len(items) - len(lines):
+        parts.append(f"Items of the report that could not be read: {bad}.")
+    return parts
+
+
+def handoff_part(package):
+    """The handoff as later runs read it, or None when the run left none."""
+    if handoff := read_text(package, "handoff.md"):
+        return f"## Handoff\n\n{HANDOFF}\n{MARKERS.sub('', handoff)}"
+    return None
 
 
 def fix_outcome(args):
@@ -321,13 +338,9 @@ def report_fix(args):
         github.comment(args.repo, args.pr, "\n\n".join(parts))
     # what the agent wrote describes the branch only when its work is there
     if published:
-        items = read_items(args.package)
-        if items is None:
-            parts.append("The report of the run is missing or unreadable.")
-        elif items:
-            parts.append(MARKERS.sub("", "\n".join(items)))
-        if handoff := read_text(args.package, "handoff.md"):
-            parts.append(f"## Handoff\n\n{HANDOFF}\n{MARKERS.sub('', handoff)}")
+        parts += read_items(args.package)
+        if handoff := handoff_part(args.package):
+            parts.append(handoff)
     github.comment(args.repo, args.number, "\n\n".join(parts))
 
 

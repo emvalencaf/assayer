@@ -16,7 +16,8 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 
 ## Factory labels
 
-These hand a spec, or a pull request of the factory, to the software factory. They are separate from the triage roles above.
+These hand a spec, or a pull request of the factory, to the software factory.
+They are separate from the triage roles above.
 
 | Label                  | Meaning                                         | Applied by                  |
 | ---------------------- | ----------------------------------------------- | --------------------------- |

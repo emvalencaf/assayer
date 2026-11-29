@@ -116,7 +116,7 @@ def spec_and_handoffs(args, folder):
     return comments
 
 
-def where(said):
+def instruction_heading(said):
     """The time of an instruction and, for a comment on the diff, its place."""
     if not (path := said.get("path")):
         return said["at"]
@@ -142,7 +142,7 @@ def fix_inputs(args):
     said = github.instructions(args.repo, args.pr, args.owner, comments)
     write_parts(
         folder / "instructions.md",
-        [f"## {where(found)}\n\n{found['body'].strip()}" for found in said],
+        [f"## {instruction_heading(found)}\n\n{found['body'].strip()}" for found in said],
     )
 
 

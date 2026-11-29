@@ -59,10 +59,15 @@ Your finished work, committed on the branch, and two files in `.factory/out/`:
 
 The session goes in this order:
 
-1. Write both files, every item `not done` with the reason "the run did not
+1. Restore the checkout: run `git reset --hard && git clean -fd` before reading
+   or changing any file. The action that started you replaced `.claude/`,
+   `AGENTS.md`, `CLAUDE.md` and other configuration with the copies of
+   `development`; this brings back those of the branch, and committing without it
+   would revert them. Ignore `.claude-pr/`.
+2. Write both files, every item `not done` with the reason "the run did not
    finish".
-2. Bring `development` in, as the first rule below says.
-3. Work through the findings and instructions, committing as you go.
+3. Bring `development` in, as the first rule below says.
+4. Work through the findings and instructions, committing as you go.
 
 Rewrite both files whole each time work reaches the branch or an item is decided,
 so that they are true if the run stops there.
