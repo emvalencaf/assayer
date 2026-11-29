@@ -10,8 +10,10 @@ from assayer.metrics import Metric, MetricOutcome
 from assayer.models import (
     Case,
     Dataset,
+    EvaluationFailure,
     Experiment,
     PricingConfig,
+    Score,
     Step,
     Trajectory,
     add_usage,
@@ -201,14 +203,49 @@ class Runner:
     def _apply(
         self, metric: Metric, experiment: Experiment, pairs: list[tuple[Trajectory, Case]]
     ) -> None:
-        if metric.level == "experiment":
-            subjects = [(experiment, None)]
-        elif metric.level == "trajectory":
-            subjects = pairs
-        else:  # "step", the only level left (Metric validates it)
-            subjects = [(step, case) for trajectory, case in pairs for step in trajectory.steps]
-        for subject, case in subjects:
-            _collect(experiment, metric.evaluate(subject, case))
+        if metric.level == "step":
+            outcomes = (
+                _in_trajectory(metric.evaluate(step, case), trajectory)
+                for trajectory, case in pairs
+                for step in trajectory.steps
+            )
+        else:  # Metric validates the level
+            subjects = pairs if metric.level == "trajectory" else [(experiment, None)]
+            outcomes = (metric.evaluate(subject, case) for subject, case in subjects)
+        for outcome in outcomes:
+            _collect(experiment, outcome)
+
+
+def _in_trajectory(outcome: MetricOutcome, trajectory: Trajectory) -> MetricOutcome:
+    """Record where a step metric ran on what it produced, keeping what it set itself.
+
+    Step Scores and failures get the `case_id` and repetition of `trajectory`. A trajectory
+    Score of that Case gets the repetition only, and other Scores are left as they are.
+    """
+    scores = []
+    for score in outcome.scores:
+        if score.target == "step":
+            score = _with_origin(score, trajectory)
+        elif (
+            score.target == "trajectory"
+            and score.target_id == trajectory.case_id
+            and score.repetition is None
+        ):
+            score = dataclasses.replace(score, repetition=trajectory.repetition)
+        scores.append(score)
+    outcome.scores = scores
+    outcome.failures = [_with_origin(f, trajectory) for f in outcome.failures]
+    return outcome
+
+
+def _with_origin(
+    item: Score | EvaluationFailure, trajectory: Trajectory
+) -> Score | EvaluationFailure:
+    return dataclasses.replace(
+        item,
+        case_id=trajectory.case_id if item.case_id is None else item.case_id,
+        repetition=trajectory.repetition if item.repetition is None else item.repetition,
+    )
 
 
 def _collect(experiment: Experiment, outcome: MetricOutcome) -> None:

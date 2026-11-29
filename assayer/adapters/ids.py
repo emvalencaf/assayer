@@ -1,6 +1,7 @@
 """Deterministic ids, so exporting an Experiment again updates what is there."""
 
 import uuid
+from collections import Counter
 
 from assayer.models import Experiment, Score, Trajectory
 
@@ -32,27 +33,56 @@ def step_id(trajectory_export_id: str, key: str) -> str:
     return _derive("step", trajectory_export_id, key)
 
 
-def score_occurrences(experiment: Experiment) -> list[int]:
-    """For each Score, how many Scores with the same target, metric and Field come before it."""
-    seen: dict[tuple, int] = {}
-    occurrences = []
-    for score in experiment.scores:
-        key = _score_key(score)
-        occurrences.append(seen.get(key, 0))
-        seen[key] = occurrences[-1] + 1
-    return occurrences
-
-
 def score_ids(experiment: Experiment) -> list[str]:
     """One id per Score of the Experiment, in order.
 
-    A Score is identified by its target, metric and Field. Several Scores sharing those
-    (one per repetition of a Case, for instance) are told apart by their order among them.
+    A Score is identified by its target, metric and Field. A trajectory Score also by its
+    repetition (and a step Score its Case, when the Step id repeats in the Experiment), so its
+    id does not depend on the order or on the other Scores. Other Scores sharing those are
+    told apart by their order among them. See
+    `docs/adr/0004-score-export-ids-come-from-the-origin-of-the-score.md`.
     """
-    return [
-        _derive("score", experiment.name, *_score_key(score), occurrence)
-        for score, occurrence in zip(experiment.scores, score_occurrences(experiment), strict=True)
-    ]
+    step_keys = Counter(
+        step_key(t, i) for t in experiment.trajectories for i in range(len(t.steps))
+    )
+    origins = [_id_origin(score, step_keys) for score in experiment.scores]
+    keys_with_origin = {
+        _score_key(score)
+        for score, origin in zip(experiment.scores, origins, strict=True)
+        if origin is not None
+    }
+    seen: Counter[tuple] = Counter()
+    ids = []
+    for score, origin in zip(experiment.scores, origins, strict=True):
+        key = _score_key(score)
+        identity = (key, origin)
+        number = seen[identity]
+        seen[identity] += 1
+        if origin is None:
+            marker = ("unrepeated",) if key in keys_with_origin else ()
+            tail = (*marker, number)
+        else:
+            tail = origin if number == 0 else (*origin, "again", number)
+        ids.append(_derive("score", experiment.name, *key, *tail))
+    return ids
+
+
+def _id_origin(score: Score, step_keys: Counter[str]) -> tuple | None:
+    """The part of the Score's origin that goes into its id; None if none does.
+
+    That is the repetition of a trajectory Score, and the Case and repetition of a step Score
+    whose Step id repeats in the Experiment.
+    """
+    if score.target == "trajectory" and score.repetition is not None:
+        return (score.repetition,)
+    if (
+        score.target == "step"
+        and score.case_id is not None
+        and score.repetition is not None
+        and step_keys[score.target_id] > 1
+    ):
+        return (score.case_id, score.repetition)
+    return None
 
 
 def _score_key(score: Score) -> tuple:

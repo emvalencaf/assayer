@@ -16,7 +16,6 @@ from assayer.adapters.errors import AdapterCallError
 from assayer.adapters.ids import (
     case_export_id,
     score_ids,
-    score_occurrences,
     step_id,
     step_key,
     trajectory_id,
@@ -73,27 +72,39 @@ def plan_export(experiment: Experiment, *, include_content: bool = True) -> Expo
 
     notes: list[str] = []
     by_case: dict[str | None, list[str]] = {}
-    step_ids: dict[str, str] = {}
+    by_repetition: dict[tuple[str | None, int], list[str]] = {}
+    steps_by_key: dict[str, list[tuple[Trajectory, str]]] = {}
     for trajectory in experiment.trajectories:
         t_id = trajectory_id(experiment.name, trajectory.case_id, trajectory.repetition)
         if trajectory.case_id is None:
             notes.append(f"trajectory {t_id} has no case_id, so it is not linked to a Case")
         by_case.setdefault(trajectory.case_id, []).append(t_id)
+        by_repetition.setdefault((trajectory.case_id, trajectory.repetition), []).append(t_id)
         planned.append(_trajectory_item(experiment, trajectory, t_id, include_content))
         for index, step in enumerate(trajectory.steps):
             key = step_key(trajectory, index)
-            step_ids.setdefault(key, step_id(t_id, key))
+            s_id = step_id(t_id, key)
+            steps_by_key.setdefault(key, []).append((trajectory, s_id))
             planned.append(_step_item(trajectory, t_id, step, key, include_content))
 
     ids = score_ids(experiment)
-    occurrences = score_occurrences(experiment)
-    for score, s_id, occurrence in zip(experiment.scores, ids, occurrences, strict=True):
+    for score, s_id in zip(experiment.scores, ids, strict=True):
         target_id, owner = None, None  # owner: the Trajectory a trajectory Score belongs to
         if score.target == "step":
-            target_id = step_ids.get(score.target_id)
+            # Whatever the Score says about its origin must match; what it omits is not filtered.
+            candidates = [
+                found
+                for trajectory, found in steps_by_key.get(score.target_id, [])
+                if score.case_id in (None, trajectory.case_id)
+                and score.repetition in (None, trajectory.repetition)
+            ]
+            target_id = candidates[0] if len(candidates) == 1 else None
         elif score.target == "trajectory":
-            owners = by_case.get(score.target_id, [])
-            owner = owners[occurrence] if occurrence < len(owners) else None
+            if score.repetition is None:
+                owners = by_case.get(score.target_id, [])
+            else:
+                owners = by_repetition.get((score.target_id, score.repetition), [])
+            owner = owners[0] if len(owners) == 1 else None
             target_id = owner
         if score.target != "experiment" and target_id is None:
             notes.append(f"score {s_id} ({score.name}) could not be linked to its {score.target}")
