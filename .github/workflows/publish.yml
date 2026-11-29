@@ -119,8 +119,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         if: steps.check.outputs.upload == 'true'
         with:
-          # the rest of a partial upload; the check above compared what is there
-          skip-existing: true
+          skip-existing: true # a partial upload
 
   github-release:
     name: GitHub Release
@@ -145,7 +144,6 @@ jobs:
         with:
           name: dist
           path: dist/
-      # a tag created with this token starts no workflow
       - name: Create what is missing of the tag and the Release
         run: >-
           uv run scripts/release.py github-release

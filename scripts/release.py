@@ -14,32 +14,57 @@ with no CHANGELOG section. ``supersede`` cancels older runs that have not starte
 """
 
 import argparse
-import hashlib
-import io
 import json
 import os
 import re
 import subprocess
 import sys
 import tomllib
-import urllib.error
-import urllib.request
-import zipfile
+from enum import StrEnum
 from pathlib import Path
+from typing import NamedTuple
 
 from factory_github import BOT, api, comment, get, pages, write_outputs
 from packaging.version import InvalidVersion, Version
+from release_index import (
+    IndexUnavailableError,
+    download,
+    has_distribution,
+    indexed_files,
+    matches,
+    wheel_contents,
+)
 
-DISTRIBUTION = "llm-assayer-eval"
 PACKAGE = "assayer"
 WARNING_MARKER = "<!-- release-warning -->"
 # the jobs of publish.yml that change something outside the run
 PUBLISHING = ("Publish to PyPI", "GitHub Release")
 
 
+class Mode(StrEnum):
+    """What a push releases; publish.yml compares these values."""
+
+    NONE = "none"
+    PUBLISH = "publish"
+    COMPLETE = "complete"
+
+
+class Tag(NamedTuple):
+    version: Version
+    name: str
+
+
 def fail(message):
     print(f"::error::{message}")
-    sys.exit(f"release: {message}")
+    sys.exit(1)
+
+
+def gh(*args):
+    return subprocess.run(["gh", *args], capture_output=True, text=True)
+
+
+def is_tag_ref(ref):
+    return ref.startswith("refs/tags/")
 
 
 def git(*args):
@@ -60,7 +85,7 @@ def version_tags():
     found = []
     for tag in git("tag", "--list", "v*").split():
         try:
-            found.append((Version(tag[1:]), tag))
+            found.append(Tag(Version(tag[1:]), tag))
         except InvalidVersion:
             continue
     return sorted(found)
@@ -79,7 +104,7 @@ def tag_commit(tag):
     return done.stdout.strip() or None
 
 
-def parsed(version):
+def parse_version(version):
     try:
         return Version(version)
     except InvalidVersion:
@@ -88,48 +113,21 @@ def parsed(version):
 
 def check_not_lower(version):
     tags = version_tags()
-    if tags and parsed(version) < tags[-1][0]:
-        fail(f"the version {version} is lower than the latest tag {tags[-1][1]}")
+    if tags and parse_version(version) < tags[-1].version:
+        fail(f"the version {version} is lower than the latest tag {tags[-1].name}")
 
 
 def changelog_section(version):
     """The body of the ``## [version]`` section of CHANGELOG.md, or None without one."""
     text = Path("CHANGELOG.md").read_text()
-    found = re.search(
+    section = re.search(
         rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL
     )
-    return found[1].strip() if found else None
+    return section[1].strip() if section else None
 
 
 def missing_section(version):
     return f"CHANGELOG.md has no '## [{version}]' section for the version in pyproject.toml"
-
-
-def fetch(url):
-    """The bytes at ``url``, or None when there is nothing there."""
-    try:
-        with urllib.request.urlopen(url, timeout=30) as response:
-            return response.read()
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return None
-        fail(f"cannot ask the package index: HTTP {error.code} for {url}")
-    except OSError as error:
-        fail(f"cannot ask the package index: {error} for {url}")
-
-
-def indexed_files(version):
-    """The files the package index holds for the version, by name."""
-    base = os.environ.get("PYPI_URL", "https://pypi.org")
-    found = fetch(f"{base}/pypi/{DISTRIBUTION}/{version}/json")
-    if found is None:
-        return {}
-    return {file["filename"]: file for file in json.loads(found)["urls"]}
-
-
-def has_distribution(names):
-    """Whether the file names hold both a wheel and an sdist."""
-    return all(any(name.endswith(end) for name in names) for end in (".whl", ".tar.gz"))
 
 
 def uploaded_assets(release):
@@ -138,8 +136,8 @@ def uploaded_assets(release):
 
 def releases_of(repo, tag):
     """The GitHub Releases of the tag, drafts included when the token may see them."""
-    found = pages(f"repos/{repo}/releases?per_page=100")
-    return [release for release in found if release["tag_name"] == tag]
+    releases = pages(f"repos/{repo}/releases?per_page=100")
+    return [release for release in releases if release["tag_name"] == tag]
 
 
 def unreleased_changes():
@@ -149,7 +147,7 @@ def unreleased_changes():
         return None
     latest, tag = tags[-1]
     now = project()
-    if parsed(now["version"]) != latest:
+    if parse_version(now["version"]) != latest:
         return None
     then = project(tag)
 
@@ -180,43 +178,51 @@ def summarize(text):
             summary.write(f"{text}\n")
 
 
-def mode_of(repo, version, tag, sha, from_tag, attempt):
+def mode_of(args, version):
+    tag = f"v{version}"
     tagged = tag_commit(tag)
-    if tagged and not from_tag and tagged != sha:
-        return "none"
+    from_tag = is_tag_ref(args.ref)
+    if tagged and not from_tag and tagged != args.sha:
+        return Mode.NONE
     published = has_distribution(indexed_files(version))
     if not tagged:
         if not published:
-            return "publish"
-        # only a re-run can be the run that uploaded it
-        if attempt == 1:
+            return Mode.PUBLISH
+        if args.attempt == 1:
             fail(
                 f"{version} is on the package index but has no tag. Re-run the failed jobs of "
                 f"the run that uploaded it, or push the tag {tag} on the commit it was built from"
             )
-        return "complete"
+        return Mode.COMPLETE
     if published:
         released = any(
             not release["draft"] and has_distribution(uploaded_assets(release))
-            for release in releases_of(repo, tag)
+            for release in releases_of(args.repo, tag)
         )
-        return "none" if released else "complete"
-    # the push of a tag publishes it; a merge whose version is tagged never does
-    return "publish" if from_tag else "none"
+        return Mode.NONE if released else Mode.COMPLETE
+    return Mode.PUBLISH if from_tag else Mode.NONE
+
+
+def check_on_master(sha, master):
+    done = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", sha, master], capture_output=True, text=True
+    )
+    # 1 is how --is-ancestor says no
+    if done.returncode == 1:
+        fail(f"the commit {sha} is not on master")
+    if done.returncode:
+        fail(f"git merge-base failed: {done.stderr.strip()}")
 
 
 def plan(args):
     version = project()["version"]
-    tag = f"v{version}"
-    from_tag = args.ref.startswith("refs/tags/")
+    from_tag = is_tag_ref(args.ref)
     pushed = args.ref.removeprefix("refs/tags/")
-    if from_tag and pushed != tag:
+    if from_tag and pushed != f"v{version}":
         fail(f"the tag {pushed} does not match the version {version} in pyproject.toml")
-    mode = mode_of(args.repo, version, tag, args.sha, from_tag, args.attempt)
-    if mode != "none":
-        on_master = ["git", "merge-base", "--is-ancestor", args.sha, args.master]
-        if subprocess.run(on_master).returncode:
-            fail(f"the commit {args.sha} is not on master")
+    mode = mode_of(args, version)
+    if mode != Mode.NONE:
+        check_on_master(args.sha, args.master)
         if changelog_section(version) is None:
             fail(missing_section(version))
         check_not_lower(version)
@@ -228,27 +234,27 @@ def plan(args):
 
 def pull_request(args):
     warning = unreleased_changes()
-    found = [
-        one
-        for one in pages(f"repos/{args.repo}/issues/{args.number}/comments?per_page=100")
-        if one["user"]["login"] == BOT and one["body"].startswith(WARNING_MARKER)
+    comments = [
+        posted
+        for posted in pages(f"repos/{args.repo}/issues/{args.number}/comments?per_page=100")
+        if posted["user"]["login"] == BOT and posted["body"].startswith(WARNING_MARKER)
     ]
     if warning:
         print(f"::warning file=pyproject.toml::{warning}")
         body = f"{WARNING_MARKER}\n> [!WARNING]\n> {warning}"
-        if found:
-            path = f"repos/{args.repo}/issues/comments/{found[0]['id']}"
+        if comments:
+            path = f"repos/{args.repo}/issues/comments/{comments[0]['id']}"
             api(path, "-X", "PATCH", "-f", f"body={body}")
         else:
             comment(args.repo, args.number, body)
-    elif found:
-        api(f"repos/{args.repo}/issues/comments/{found[0]['id']}", "-X", "DELETE")
+    elif comments:
+        api(f"repos/{args.repo}/issues/comments/{comments[0]['id']}", "-X", "DELETE")
     version = project()["version"]
     if not tag_commit(f"v{version}") and changelog_section(version) is None:
         fail(missing_section(version))
 
 
-def publishing(jobs):
+def has_started_publishing(jobs):
     """Whether a run with these jobs has started to publish and not finished."""
     return any(
         job["name"] in PUBLISHING
@@ -263,58 +269,31 @@ def runs_of_publish(repo, query):
 
 
 def supersede(args):
-    """Cancel older runs, so that nobody can approve a stale build.
-
-    A merge does not replace the run of a hand-pushed tag of its own version: the merge
-    publishes nothing for a tagged version, so nothing else would.
-    """
+    """Cancel older runs, so that nobody can approve a stale build (ADR 0005)."""
     tag = f"v{project()['version']}"
-    spared = tag if not args.ref.startswith("refs/tags/") and tag_commit(tag) else None
+    spared = tag if not is_tag_ref(args.ref) and tag_commit(tag) else None
     for run in runs_of_publish(args.repo, "per_page=50"):
         if run["status"] == "completed" or run["run_number"] >= args.run_number:
             continue
         if spared and run["head_branch"] == spared:
             continue
         jobs = get(f"repos/{args.repo}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-        if publishing(jobs):
+        if has_started_publishing(jobs):
             continue
         print(f"Cancelling the older run {run['id']}")
-        path = f"repos/{args.repo}/actions/runs/{run['id']}/cancel"
-        done = subprocess.run(["gh", "api", "-X", "POST", path], capture_output=True, text=True)
+        done = gh("api", "-X", "POST", f"repos/{args.repo}/actions/runs/{run['id']}/cancel")
         # 409: the run ended in the meantime
         if done.returncode and "HTTP 409" not in done.stderr:
             fail(f"cannot cancel the older run {run['id']}: {done.stderr.strip()}")
 
 
-def download(file):
-    data = fetch(file["url"])
-    if data is None or hashlib.sha256(data).hexdigest() != file["digests"]["sha256"]:
-        fail(f"cannot download {file['filename']} from the package index")
-    return data
-
-
-def wheel_contents(data):
-    """What the wheel installs and depends on, without what changes between two builds."""
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        installed = {
-            name: archive.read(name)
-            for name in archive.namelist()
-            if name.startswith(f"{PACKAGE}/")
-        }
-        (metadata,) = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
-        headers = archive.read(metadata).decode().split("\n\n")[0].splitlines()
-    kept = ("Requires-Dist:", "Provides-Extra:", "Requires-Python:", "Version:")
-    return installed, sorted(line for line in headers if line.startswith(kept))
-
-
 def verify_published(args):
     """Replace the build by the uploaded files, if the commit builds what they hold."""
     version = project()["version"]
-    indexed = indexed_files(version)
-    downloaded = {name: download(file) for name, file in indexed.items()}
+    downloaded = {name: download(file) for name, file in indexed_files(version).items()}
     (built,) = args.dist.glob("*.whl")
     (published,) = [data for name, data in downloaded.items() if name.endswith(".whl")]
-    if wheel_contents(built.read_bytes()) != wheel_contents(published):
+    if wheel_contents(built.read_bytes(), PACKAGE) != wheel_contents(published, PACKAGE):
         fail(
             f"{version} is on the package index from other contents than this commit's. "
             "Re-run the failed jobs of the run that uploaded it, or push the tag "
@@ -330,7 +309,7 @@ def upload_check(args):
     """Whether to upload; asked after the approval, which a re-run can reach late."""
     version = project()["version"]
     check_not_lower(version)
-    if not args.ref.startswith("refs/tags/"):
+    if not is_tag_ref(args.ref):
         runs = runs_of_publish(args.repo, "branch=master&per_page=50")
         if any(run["run_number"] > args.run_number for run in runs):
             fail("a newer merge into master has its own run: approve that one instead")
@@ -339,8 +318,7 @@ def upload_check(args):
     for file in sorted(args.dist.iterdir()):
         if file.name not in indexed:
             missing = True
-            continue
-        if hashlib.sha256(file.read_bytes()).hexdigest() != indexed[file.name]["digests"]["sha256"]:
+        elif not matches(file.read_bytes(), indexed[file.name]):
             fail(f"the package index has another build of {file.name}")
     write_outputs(upload="true" if missing else "false")
 
@@ -348,7 +326,7 @@ def upload_check(args):
 def remote_tag(repo, tag):
     """The commit the tag points to on GitHub, or None without that tag."""
     path = f"repos/{repo}/git/ref/tags/{tag}"
-    done = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+    done = gh("api", path)
     if done.returncode:
         if "HTTP 404" in done.stderr:
             return None
@@ -383,7 +361,7 @@ tag because the workflows on master changed since this commit. Then:
 
 def after_upload(guidance, *command):
     """Run a gh command that follows the upload; say how to finish by hand if it fails."""
-    done = subprocess.run(["gh", *command], capture_output=True, text=True)
+    done = gh(*command)
     if done.returncode:
         print(guidance)
         summarize(guidance)
@@ -405,66 +383,55 @@ def github_release(args):
         fail(f"the tag {tag} points to another commit than the one released")
     Path("notes.md").write_text(f"{section}\n", encoding="utf-8")
     notes = ["--title", tag, "--notes-file", "notes.md"]
-    if parsed(version).is_prerelease:
+    if parse_version(version).is_prerelease:
         notes.append("--prerelease")
     files = {file.name: str(file) for file in sorted(args.dist.iterdir())}
-    found = releases_of(args.repo, tag)
+    releases = releases_of(args.repo, tag)
 
-    def gh_release(*command):
+    def release_command(*command):
         after_upload(guidance, "release", *command, "--repo", args.repo)
 
-    if not found:
-        gh_release("create", tag, *files.values(), "--verify-tag", *notes)
+    if not releases:
+        release_command("create", tag, *files.values(), "--verify-tag", *notes)
         return
-    present = uploaded_assets(found[0])
+    present = uploaded_assets(releases[0])
     if missing := [path for name, path in files.items() if name not in present]:
-        gh_release("upload", tag, *missing, "--clobber")
-    if found[0]["draft"]:
-        gh_release("edit", tag, "--draft=false", *notes)
+        release_command("upload", tag, *missing, "--clobber")
+    if releases[0]["draft"]:
+        release_command("edit", tag, "--draft=false", *notes)
 
 
 def main():
+    options = {
+        "--repo": {"required": True},
+        "--ref": {"required": True},
+        "--sha": {"required": True},
+        "--number": {"required": True, "type": int},
+        "--run-number": {"required": True, "type": int},
+        "--master": {"default": "origin/master"},
+        "--attempt": {"default": 1, "type": int},
+        "dist": {"type": Path},
+    }
+    commands = {
+        plan: ("--repo", "--ref", "--sha", "--master", "--attempt"),
+        pull_request: ("--repo", "--number"),
+        supersede: ("--repo", "--ref", "--run-number"),
+        verify_published: ("dist",),
+        upload_check: ("--repo", "--ref", "--run-number", "dist"),
+        github_release: ("--repo", "--sha", "dist"),
+    }
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    commands = parser.add_subparsers(required=True)
-
-    command = commands.add_parser("plan")
-    command.add_argument("--repo", required=True)
-    command.add_argument("--ref", required=True)
-    command.add_argument("--sha", required=True)
-    command.add_argument("--master", default="origin/master")
-    command.add_argument("--attempt", type=int, default=1)
-    command.set_defaults(run=plan)
-
-    command = commands.add_parser("pull-request")
-    command.add_argument("--repo", required=True)
-    command.add_argument("--number", required=True, type=int)
-    command.set_defaults(run=pull_request)
-
-    command = commands.add_parser("supersede")
-    command.add_argument("--repo", required=True)
-    command.add_argument("--run-number", required=True, type=int)
-    command.add_argument("--ref", required=True)
-    command.set_defaults(run=supersede)
-
-    command = commands.add_parser("verify-published")
-    command.add_argument("dist", type=Path)
-    command.set_defaults(run=verify_published)
-
-    command = commands.add_parser("upload-check")
-    command.add_argument("--repo", required=True)
-    command.add_argument("--ref", required=True)
-    command.add_argument("--run-number", required=True, type=int)
-    command.add_argument("dist", type=Path)
-    command.set_defaults(run=upload_check)
-
-    command = commands.add_parser("github-release")
-    command.add_argument("--repo", required=True)
-    command.add_argument("--sha", required=True)
-    command.add_argument("dist", type=Path)
-    command.set_defaults(run=github_release)
-
+    subparsers = parser.add_subparsers(required=True)
+    for run, names in commands.items():
+        subparser = subparsers.add_parser(run.__name__.replace("_", "-"))
+        for name in names:
+            subparser.add_argument(name, **options[name])
+        subparser.set_defaults(run=run)
     args = parser.parse_args()
-    args.run(args)
+    try:
+        args.run(args)
+    except IndexUnavailableError as error:
+        fail(error)
 
 
 if __name__ == "__main__":

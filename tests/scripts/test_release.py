@@ -87,9 +87,9 @@ class World:
     def __call__(self, *args, **kwargs):
         return self.run("release", *args, cwd=self.repo, **kwargs)
 
-    def plan(self, ref="refs/heads/master", check=True, attempt=1):
+    def plan(self, ref="refs/heads/master", check=True, attempt=1, master="master"):
         sha = git("rev-parse", "HEAD", cwd=self.repo)
-        where = ("--repo", REPO, "--ref", ref, "--sha", sha, "--master", "master")
+        where = ("--repo", REPO, "--ref", ref, "--sha", sha, "--master", master)
         return self("plan", *where, "--attempt", attempt, check=check)
 
     def upload_check(self, ref="refs/heads/master", check=True):
@@ -158,7 +158,7 @@ def test_a_tag_that_differs_from_the_version_is_refused(world):
     done = world.plan(ref="refs/tags/v0.3.0", check=False)
 
     assert done.returncode == 1
-    assert "tag v0.3.0 does not match the version 0.2.0" in done.stderr
+    assert "tag v0.3.0 does not match the version 0.2.0" in done.stdout
 
 
 def test_a_commit_that_is_not_on_master_is_refused(world):
@@ -169,7 +169,26 @@ def test_a_commit_that_is_not_on_master_is_refused(world):
     done = world.plan(ref="refs/tags/v0.2.0", check=False)
 
     assert done.returncode == 1
-    assert "is not on master" in done.stderr
+    assert "is not on master" in done.stdout
+
+
+def test_a_git_failure_is_not_reported_as_a_commit_off_master(world):
+    world.commit(files("0.2.0"))
+
+    done = world.plan(master="origin/absent", check=False)
+
+    assert done.returncode == 1
+    assert "git merge-base failed" in done.stdout
+    assert "is not on master" not in done.stdout
+
+
+def test_a_refusal_is_written_once_as_an_annotation(world):
+    world.commit(files("0.2.0", "0.1.0"))
+
+    done = world.plan(check=False)
+
+    assert (done.stdout + done.stderr).count("no '## [0.2.0]' section") == 1
+    assert done.stdout.startswith("::error::")
 
 
 def test_a_version_without_a_changelog_section_is_refused(world):
@@ -178,7 +197,7 @@ def test_a_version_without_a_changelog_section_is_refused(world):
     done = world.plan(check=False)
 
     assert done.returncode == 1
-    assert "no '## [0.2.0]' section" in done.stderr
+    assert "no '## [0.2.0]' section" in done.stdout
 
 
 @pytest.mark.parametrize(
@@ -192,7 +211,7 @@ def test_a_version_lower_than_the_latest_tag_is_refused(world, latest, version):
     done = world.plan(check=False)
 
     assert done.returncode == 1
-    assert f"{version} is lower than the latest tag v{latest}" in done.stderr
+    assert f"{version} is lower than the latest tag v{latest}" in done.stdout
 
 
 @pytest.mark.parametrize(("latest", "version"), [("0.9.1", "0.10.0"), ("0.2.0rc1", "0.2.0")])
@@ -224,7 +243,7 @@ def test_a_new_run_does_not_tag_a_commit_that_may_not_be_the_one_uploaded(world)
     done = world.plan(check=False)
 
     assert done.returncode == 1
-    assert "is on the package index but has no tag" in done.stderr
+    assert "is on the package index but has no tag" in done.stdout
 
 
 def test_a_tag_on_this_commit_without_a_github_release_is_completed(world):
@@ -279,7 +298,7 @@ def test_an_index_that_does_not_answer_stops_the_run(world):
     done = world.plan(check=False)
 
     assert done.returncode == 1
-    assert "cannot ask the package index" in done.stderr
+    assert "cannot ask the package index" in done.stdout
 
 
 # the warning about unreleased changes
@@ -391,7 +410,7 @@ def test_a_missing_changelog_section_is_reported_on_the_pull_request(world):
     done = pull_request(world, check=False)
 
     assert done.returncode == 1
-    assert "no '## [0.2.0]' section" in done.stderr
+    assert "no '## [0.2.0]' section" in done.stdout
 
 
 def test_a_tagged_version_needs_no_changelog_section(world):
@@ -458,7 +477,7 @@ def test_another_build_of_the_version_on_the_index_stops_the_upload(world):
     done = world.upload_check(check=False)
 
     assert done.returncode == 1
-    assert "another build" in done.stderr
+    assert "another build" in done.stdout
 
 
 def master_runs(world, *numbers):
@@ -474,7 +493,7 @@ def test_a_re_run_of_a_merge_that_a_newer_merge_replaced_uploads_nothing(world):
     done = world.upload_check(check=False)
 
     assert done.returncode == 1
-    assert "a newer merge into master" in done.stderr
+    assert "a newer merge into master" in done.stdout
 
 
 def test_a_hand_pushed_tag_is_not_replaced_by_a_merge(world):
@@ -495,7 +514,7 @@ def test_a_version_overtaken_while_waiting_is_not_uploaded(world):
     done = world.upload_check(check=False)
 
     assert done.returncode == 1
-    assert "lower than the latest tag v0.3.0" in done.stderr
+    assert "lower than the latest tag v0.3.0" in done.stdout
 
 
 def test_completing_a_release_takes_the_files_of_the_index(world):
@@ -518,7 +537,7 @@ def test_a_commit_that_is_not_what_was_uploaded_is_not_tagged(world, other):
     done = world("verify-published", "dist", check=False)
 
     assert done.returncode == 1
-    assert "from other contents" in done.stderr
+    assert "from other contents" in done.stdout
 
 
 # the tag and the GitHub Release
@@ -581,7 +600,7 @@ def test_a_tag_on_another_commit_stops_the_release(world):
     done = github_release(world, check=False)
 
     assert done.returncode == 1
-    assert "points to another commit" in done.stderr
+    assert "points to another commit" in done.stdout
     assert world.run.writes() == []
 
 
@@ -620,7 +639,7 @@ def test_a_failure_after_the_upload_says_how_to_finish_by_hand(world, failing):
         assert step in summary
     # the workflow token can create the Release once the tag exists
     assert "gh release create" not in summary
-    assert "HTTP 502" in done.stderr
+    assert "HTTP 502" in done.stdout
 
 
 # a newer run

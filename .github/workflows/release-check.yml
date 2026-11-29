@@ -1,6 +1,6 @@
 name: Release check
 
-# On the pull request into master: warns about unreleased changes and reports a version with
+# On a pull request into master: warns about unreleased changes and reports a version with
 # no CHANGELOG section (see "Releasing" in CONTRIBUTING.md). It is not a required check.
 
 on:
@@ -19,9 +19,7 @@ jobs:
   release-check:
     name: Release check
     # a pull request from a fork gets a token that cannot comment
-    if: >-
-      github.head_ref == 'development' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

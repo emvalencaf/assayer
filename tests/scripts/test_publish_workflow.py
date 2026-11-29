@@ -1,5 +1,6 @@
 """The publish and release check workflows: what starts them and what stands before the upload."""
 
+import runpy
 from pathlib import Path
 
 import yaml
@@ -82,11 +83,11 @@ def test_the_tag_and_release_follow_an_accepted_upload_or_complete_an_earlier_on
     assert "pypi-publish" not in " ".join(runs("github-release"))
 
 
-def test_the_job_names_are_those_a_newer_run_looks_for():
-    script = (ROOT / "scripts" / "release.py").read_text()
-    names = (jobs()["publish"]["name"], jobs()["github-release"]["name"])
+def test_the_job_names_are_those_a_newer_run_looks_for(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    publishing = runpy.run_path(str(ROOT / "scripts" / "release.py"))["PUBLISHING"]
 
-    assert f'PUBLISHING = ("{names[0]}", "{names[1]}")' in script
+    assert publishing == (jobs()["publish"]["name"], jobs()["github-release"]["name"])
 
 
 def test_the_pull_request_into_master_is_checked():
@@ -94,6 +95,10 @@ def test_the_pull_request_into_master_is_checked():
 
     assert check["on"] == {"pull_request": {"branches": ["master"]}}
     assert check["permissions"] == {"contents": "read", "pull-requests": "write"}
+    # every branch of this repository; a fork's token cannot comment
+    assert " ".join(check["jobs"]["release-check"]["if"].split()) == (
+        "github.event.pull_request.head.repo.full_name == github.repository"
+    )
     steps = check["jobs"]["release-check"]["steps"]
     assert steps[0]["with"]["fetch-depth"] == 0
     assert "release.py pull-request" in steps[-1]["run"]

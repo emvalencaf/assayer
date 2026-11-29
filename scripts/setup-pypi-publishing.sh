@@ -199,10 +199,10 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-# configure_environment sets the required reviewer and the deployment rules; both are
-# safe to repeat. It reads the globals of run_wizard.
+# configure_environment sets the required reviewer and leaves exactly the two deployment
+# rules; it is safe to repeat. It reads the globals of run_wizard.
 configure_environment() {
-  local api="repos/$REPO_SLUG/environments/$ENVIRONMENT" owner_id existing rule
+  local api="repos/$REPO_SLUG/environments/$ENVIRONMENT" owner_id existing rule id
   owner_id=$(gh api "users/$REPO_OWNER" -q .id) || return 1
   gh api -X PUT "$api" --silent --input - <<JSON || return 1
 {
@@ -211,10 +211,16 @@ configure_environment() {
   "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
 }
 JSON
-  existing=$(gh api "$api/deployment-branch-policies" -q '.branch_policies[] | "\(.type) \(.name)"') \
-    || return 1
+  existing=$(gh api "$api/deployment-branch-policies" \
+    -q '.branch_policies[] | "\(.id) \(.type) \(.name)"') || return 1
+  while read -r id rule; do
+    case "$rule" in
+      "" | "branch master" | "tag v*") ;;
+      *) gh api -X DELETE "$api/deployment-branch-policies/$id" --silent || return 1 ;;
+    esac
+  done <<<"$existing"
   for rule in "branch master" "tag v*"; do
-    grep -qxF "$rule" <<<"$existing" && continue
+    cut -d' ' -f2- <<<"$existing" | grep -qxF "$rule" && continue
     gh api -X POST "$api/deployment-branch-policies" --silent \
       -f "type=${rule%% *}" -f "name=${rule#* }" || return 1
   done
@@ -260,7 +266,7 @@ pause "Pending publisher added? Press Enter"
 stage "GitHub: protect the '$ENVIRONMENT' environment"
 say "The upload runs in the '$ENVIRONMENT' environment; PyPI checks its name. This stage makes"
 say "$REPO_OWNER its required reviewer, so every upload waits for that approval, and lets only"
-say "master and v* tags deploy to it."
+say "master and v* tags deploy to it: any other deployment rule of the environment is removed."
 if confirm "Configure the environment on $REPO_SLUG now?" && configure_environment; then
   printf '  %s✓ configured%s environment %s on %s\n' "$GREEN" "$RESET" "$ENVIRONMENT" "$REPO_SLUG"
 else
