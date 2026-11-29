@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- The software factory's fix review task (#92): the maintainer applies `ai-sdlc:fix-review` to a pull request of the factory, and an agent fixes the findings of the latest code and prompt reviews, except those the maintainer refused on the pull request, and does what the maintainer asks there. The fixes are pushed without changing the draft or ready state, title or body, and no review starts. The report and the handoff are commented on the spec. It shares the queue of the implement task. The `ai-sdlc:fix-review` label has to be created in the repository, and the task has not run for real yet.
+
 ### Changed
 - The code review and the prompt review run only on the software factory's pull requests (`feat/factory-spec-<number>`). Other pull requests are reviewed in the local session that writes them.
 - `docs/software-factory.md` records what the first run of the documentation task showed (#115).

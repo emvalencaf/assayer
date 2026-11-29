@@ -2,8 +2,8 @@
 
 Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
 protection of `master` and `development`, the comment lint, the draft pull request hook,
-the review task, the implement task with the labels that start it, and the documentation
-task.
+the review task, the implement task with the labels that start it, the documentation task
+and the fix review task.
 
 ## Services
 
@@ -48,7 +48,7 @@ also as they appear inside JSON. No step gets a secret in order to detect it.
   metadata, and the agent's execution file and answer. It compares the deploy key and the
   job's `GITHUB_TOKEN` by value. The subscription token is found by its format only, since
   no step but the agent's receives it. It runs when the agent step failed or was cancelled.
-- **Publishing:** the implement and documentation tasks also examine what they are about
+- **Publishing:** the implement, fix review and documentation tasks also examine what they are about
   to publish, and publish nothing on a finding (see "Tasks"). The finding goes to the
   alert.
 - **On a finding:** what is pushed holds `[REDACTED: <name or format>]` in place of the
@@ -141,6 +141,9 @@ Manual work is the default. The labels, and who applies each, are in
   success or failure; a failure also gets a comment. To run again, the
   maintainer applies `ai-sdlc:implement` again.
 
+`ai-sdlc:fix-review` goes on a pull request of the factory instead, and
+`ai-sdlc:in-progress` replaces it there during the run (see "Fix review").
+
 Triage stays manual, because it is where the maintainer decides how something
 will be built. Review and documentation start from pull request events, with no
 label.
@@ -156,8 +159,9 @@ label.
   ([ADR 0002](adr/0002-factory-launcher-on-the-default-branch.md)). That one admits the
   spec, runs `implement-session.yml` and frees the spec at the end.
   `implement-close.yml` runs when the pull request is merged.
-- **One run at a time and one waiting.** Admission refuses a third with a comment, since
-  GitHub would cancel the waiting run instead.
+- **One run at a time and one waiting**, counting implement and fix review runs together.
+  Admission refuses a third with a comment, since GitHub would cancel the waiting run
+  instead.
 - **Does:** a spec with sub-issues runs `factory-implement-spec`, one without,
   `factory-implement`; a comment says which. The prompt,
   `.github/prompts/implement.md`, holds the rules of an unattended run and the files the
@@ -195,8 +199,8 @@ label.
   credential or publishes uses a cache (`tests/scripts/test_implement_workflows.py`); CI
   still does. Both wait for the hardening of #89.
 - **Triggers next:** CI and the review task.
-- **Human re-enters:** the review findings (acting on them: #92) and merging. Tickets done
-  by hand go on the same branch, and the maintainer closes them.
+- **Human re-enters:** the review findings (fixed by hand or by "Fix review") and merging.
+  Tickets done by hand go on the same branch, and the maintainer closes them.
 
 ### Review
 
@@ -248,6 +252,51 @@ Two reviews, each with its own workflow, run and comment: the code review
   run still in progress. Each concurrency group is on the job, so that a skipped run
   cancels nothing.
 
+### Fix review
+
+- **Trigger:** the maintainer applies `ai-sdlc:fix-review` to a pull request. Without it
+  nothing happens. To refuse a finding, or to ask for more, the maintainer comments on the
+  pull request, in the conversation or on the diff, before applying the label.
+- **Admission:** only the maintainer's application or re-run, on an open pull request from a
+  `feat/factory-spec-<number>` branch of this repository, with at least one review comment or
+  one comment of the maintainer. Otherwise the label is removed and a comment on the pull
+  request says why. A fork's pull request starts nothing, since its run could not remove the
+  label.
+- **Workflows:** `fix-review.yml` admits the pull request, runs `fix-review-session.yml` and
+  frees it at the end. A `pull_request` event runs the workflow of the pull request's merge
+  commit, so there is no launcher on `master`. The scripts and the prompt come from
+  `development`. GitHub starts no `pull_request` run while the pull request conflicts with
+  its base: the maintainer resolves the conflict first.
+- **Queue:** the one of the implement task, one run going and one waiting, so that the two
+  never write to a branch at once. `ai-sdlc:in-progress` is on the pull request meanwhile and
+  is removed however the run ends.
+- **The agent reads:** the latest code review and the latest prompt review that
+  `github-actions[bot]` posted; the maintainer's comments on the pull request, inline ones
+  and review texts included; the spec with the maintainer's comments; and what the factory
+  said on the spec before, handoffs included. No text of another author.
+- **Does:** merges `development` first; fixes every finding, judgement calls included,
+  except those the maintainer refused, and may leave one it finds wrong, with the reason;
+  does what the maintainer asks beyond the review, the most recent instruction prevailing;
+  checks findings against the current code when the branch moved since the review. The
+  prompt is `.github/prompts/fix-review.md`.
+- **Writes:** the branch. The pull request keeps its draft or ready state, its title, its
+  body and so what its merge closes. No ticket is delivered or closed: a skipped ticket
+  stays the work of `ai-sdlc:implement`.
+- **Report:** one comment on the spec that mentions the maintainer, lists each finding and
+  instruction as done, not done (with the reason) or left to the maintainer, and holds the
+  handoff that later implement and fix runs receive. A successful run says nothing on the
+  pull request.
+- **Not published:** as in implement, nothing on a secret finding or on a change to
+  `.github/` or `scripts/`. Nothing either when the branch received a push during the run,
+  which a comment on the pull request announces, or when the pull request is no longer open.
+  The work stays in the run's artifact, unless the checks refused it; the maintainer applies
+  the label again. A failed or timed-out agent still publishes what it committed, and the
+  report says that the run did not finish. A failed or timed-out CI is only stated there.
+- **Agent limits and tokens:** those of the implement task. Transcripts under `fix-review/`.
+- **Triggers next:** CI. No review: the maintainer asks for one by turning the pull request
+  into a draft and marking it ready.
+- **Human re-enters:** reads the report, asks for another review or merges.
+
 ### Documentation
 
 - **Release preparation:** a PR from `chore/release-X.Y.Z` into `development` whose changed
@@ -295,7 +344,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 | Automation | Skills |
 | --- | --- |
 | Now | `code-review`, `prompt-review`, `okf`, `validate` |
-| Started by a label the maintainer adds | `factory-implement-spec`, `factory-implement` |
+| Started by a label the maintainer adds | `factory-implement-spec`, `factory-implement` (the fix review task has a prompt and no skill of its own) |
 | Manual only | `retro`, `triage`, `grilling`, `grill-me`, `grill-with-docs`, `wayfinder`, `to-spec`, `teach`, `wait-what`, `handoff` |
 
 ## Build order
@@ -306,6 +355,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 3. Done: review task (code and prompt reviews).
 4. Done: implement task.
 5. Done: documentation task, and the pre-commit wiki update removed with it.
+6. Done: fix review task (#92).
 
 ## Verified on a real run
 
@@ -337,6 +387,9 @@ The first documentation run (pull request #115, the preparation of 0.2.0) showed
 
 ## To verify while building
 
+- Fix review, on its first run: that the `pull_request` label event runs the workflow with
+  no launcher on `master`; that the job's `GITHUB_TOKEN` labels and comments on the pull
+  request; that the push starts CI and no review.
 - Documentation, on a release that makes the README wrong or incomplete: that the agent can
   write to `README.md` with the path rules of `--allowedTools`.
 - Implement, on a resumed run with something to merge: that the branch receives

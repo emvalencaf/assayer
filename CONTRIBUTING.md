@@ -180,6 +180,10 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
   with its own version. Cite the issue the PR implements: it is the spec the reviews use.
   Which files each one reads, agent limits and transcripts are described in
   [docs/software-factory.md](docs/software-factory.md).
+- The maintainer may have the factory fix those findings: comment on the pull request to
+  refuse one or to ask for more, then apply `ai-sdlc:fix-review`. Do not push to the branch
+  while that run holds `ai-sdlc:in-progress`, or it publishes nothing
+  ([how it works](docs/software-factory.md#fix-review)).
 - Title follows the commit title format; description explains why and what.
 - Follow [CODE_STANDARDS.md](CODE_STANDARDS.md).
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`.
