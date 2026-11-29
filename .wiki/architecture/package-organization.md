@@ -5,7 +5,7 @@ description: How the assayer package is split by responsibility, and the convent
 resource: CODE_STANDARDS.md
 tags: [architecture, conventions]
 status: stable
-generated: { by: claude-code/pre-commit, at: 2026-10-18T01:00:00Z }
+generated: { by: claude-code/document, at: 2026-11-29T12:00:00Z }
 sources:
   - id: standards
     resource: CODE_STANDARDS.md
@@ -24,7 +24,7 @@ sources:
     title: MIT license text
   - id: publish
     resource: .github/workflows/publish.yml
-    title: Tag-triggered PyPI publishing workflow
+    title: PyPI publishing workflow, run on a merge into master
   - id: releasing
     resource: CONTRIBUTING.md
     title: Releasing section
@@ -57,7 +57,7 @@ build on `judges` and `models`.
 
 * The package is MIT licensed: the `LICENSE` file at the repository root (Edson Mota Valença Filho, 2026) is declared in `pyproject.toml` with `license = "MIT"` and `license-files = ["LICENSE"]`.[^license]
 
-* Releases go to PyPI as `llm-assayer-eval` through `.github/workflows/publish.yml`, which runs when a `v*` tag is pushed. A build job refuses a tag that differs from the `pyproject.toml` version, then runs `uv build`; a publish job in the `pypi` environment uploads with trusted publishing (no stored token). `scripts/setup-pypi-publishing.sh` is the wizard for the one-time PyPI pending publisher and GitHub environment. A PyPI release can only be yanked, never overwritten, so the tag is the point of no return.[^publish]
+* Releases go to PyPI as `llm-assayer-eval` through `.github/workflows/publish.yml`, which runs on a merge into `master` whose `pyproject.toml` version has no `vX.Y.Z` tag, and on a `v*` tag pushed by hand. A plan job (`scripts/release.py`) decides whether to publish, complete a partial release or do nothing; tests and a build that installs the wheel in a clean environment follow, and a publish job in the `pypi` environment waits for the approval of its reviewer, then uploads with trusted publishing (no stored token). Only after PyPI accepts the upload does a last job create the tag and a GitHub Release with the CHANGELOG section, the wheel and the sdist; re-running the failed jobs creates only what is missing. `scripts/setup-pypi-publishing.sh` is the wizard for the one-time PyPI pending publisher and the `pypi` environment with its required reviewer. A PyPI release can only be yanked, never overwritten, so the approval is the point of no return.[^publish]
 
 * 0.1.0 shipped without a `readme`, so its PyPI page had no description; it cannot be edited, so the fix is the 0.1.1 release. `pyproject.toml` now sets `readme = "README.md"`, `authors`, `keywords`, `classifiers` and `[project.urls]` (Homepage, Repository, Issues, Changelog). PyPI renders the README outside the repository, so it links to files by absolute `https://github.com/emvalencaf/assayer/blob/master/...` URLs rather than relative paths, and its Installation section starts with `pip install llm-assayer-eval`.[^metadata]
 
