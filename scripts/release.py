@@ -359,10 +359,41 @@ def remote_tag(repo, tag):
     return target["sha"]
 
 
-def gh_release(repo, *args):
-    done = subprocess.run(["gh", "release", *args, "--repo", repo])
+def finish_by_hand(repo, version, sha):
+    """How the maintainer completes a release whose upload happened (ADR 0005)."""
+    tag = f"v{version}"
+    run = os.environ.get("GITHUB_RUN_ID", "<run id>")
+    create = f"gh release create {tag} --repo {repo} --verify-tag --title {tag} "
+    create += "--notes-file notes.md dist/*"
+    if parsed(version).is_prerelease:
+        create += " --prerelease"
+    return f"""## {version} is on PyPI, but its tag or GitHub Release is missing
+
+Nothing needs to be uploaded again. Re-run the failed jobs first: that is enough after a
+passing error. If it fails again, GitHub may be refusing the workflow token because the
+workflows on master changed since this commit. Then, with your own credentials:
+
+1. Push the tag, if it does not exist yet. The Publish run it starts tries to create the Release:
+
+       git tag {tag} {sha} && git push origin {tag}
+
+2. If the Release is still missing, put the '## [{version}]' section of CHANGELOG.md in
+   notes.md, then:
+
+       gh run download {run} --repo {repo} --name dist --dir dist
+       {create}
+
+   If a Release of {tag} already exists as a draft, publish that one instead.
+"""
+
+
+def after_upload(guidance, *command):
+    """Run a gh command that follows the upload; say how to finish by hand if it fails."""
+    done = subprocess.run(["gh", *command], capture_output=True, text=True)
     if done.returncode:
-        fail(f"gh release {args[0]} failed")
+        print(guidance)
+        summarize(guidance)
+        fail(f"gh {command[0]} {command[1]} failed: {done.stderr.strip()}")
 
 
 def github_release(args):
@@ -371,9 +402,11 @@ def github_release(args):
     section = changelog_section(version)
     if section is None:
         fail(missing_section(version))
+    guidance = finish_by_hand(args.repo, version, args.sha)
     commit = remote_tag(args.repo, tag)
     if commit is None:
-        api(f"repos/{args.repo}/git/refs", "-f", f"ref=refs/tags/{tag}", "-f", f"sha={args.sha}")
+        new_tag = ("-f", f"ref=refs/tags/{tag}", "-f", f"sha={args.sha}")
+        after_upload(guidance, "api", f"repos/{args.repo}/git/refs", *new_tag)
     elif commit != args.sha:
         fail(f"the tag {tag} points to another commit than the one released")
     Path("notes.md").write_text(f"{section}\n", encoding="utf-8")
@@ -382,14 +415,18 @@ def github_release(args):
         notes.append("--prerelease")
     files = {file.name: str(file) for file in sorted(args.dist.iterdir())}
     found = releases_of(args.repo, tag)
+
+    def gh_release(*command):
+        after_upload(guidance, "release", *command, "--repo", args.repo)
+
     if not found:
-        gh_release(args.repo, "create", tag, *files.values(), "--verify-tag", *notes)
+        gh_release("create", tag, *files.values(), "--verify-tag", *notes)
         return
     present = uploaded_assets(found[0])
     if missing := [path for name, path in files.items() if name not in present]:
-        gh_release(args.repo, "upload", tag, *missing, "--clobber")
+        gh_release("upload", tag, *missing, "--clobber")
     if found[0]["draft"]:
-        gh_release(args.repo, "edit", tag, "--draft=false", *notes)
+        gh_release("edit", tag, "--draft=false", *notes)
 
 
 def main():

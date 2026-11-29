@@ -600,6 +600,38 @@ def test_only_what_is_missing_from_a_release_is_completed(world):
     assert "--draft=false" in edit
 
 
+# when the tag or the Release cannot be created
+
+
+@pytest.mark.parametrize("failing", [f"POST {ROOT_PATH}/git/refs", "release create"])
+def test_a_failure_after_the_upload_says_how_to_finish_by_hand(world, failing):
+    world.run.data[failing] = "error"
+    world.run.env["GITHUB_RUN_ID"] = "42"
+
+    done = github_release(world, check=False)
+
+    assert done.returncode == 1
+    summary = world.summary.read_text()
+    for step in (
+        "Re-run the failed jobs",
+        "git tag v0.2.0 abc && git push origin v0.2.0",
+        f"gh run download 42 --repo {REPO} --name dist --dir dist",
+        f"gh release create v0.2.0 --repo {REPO} --verify-tag --title v0.2.0 "
+        "--notes-file notes.md dist/*",
+        "'## [0.2.0]' section of CHANGELOG.md",
+    ):
+        assert step in summary
+    assert "HTTP 502" in done.stderr
+
+
+def test_the_manual_release_of_a_pre_release_is_marked_as_one(world):
+    world.run.data["release create"] = "error"
+
+    github_release(world, version="0.2.0rc1", check=False)
+
+    assert "--prerelease" in world.summary.read_text()
+
+
 # a newer run
 
 RUNS = f"{ROOT_PATH}/actions/workflows/publish.yml/runs?per_page=50"

@@ -75,6 +75,11 @@ A PyPI release cannot be overwritten, only yanked, so the approval is the point 
 - **The tag or the Release failed after the upload:** re-run the failed jobs of that run. It
   creates only what is missing and uploads nothing. A later merge fails rather than tag a commit
   that may not be the one uploaded.
+- **Re-running keeps failing:** GitHub refuses to let the workflow token tag a commit whose
+  `.github/workflows/` differ from those on `master`, which happens when a merge that changes a
+  workflow lands before the tag is created. Push the tag yourself
+  (`git tag vX.Y.Z <released sha> && git push origin vX.Y.Z`); if the Release is still missing,
+  create it by hand. The failed run's summary gives the exact commands.
 - **A tag pushed by hand** (`git tag vX.Y.Z && git push origin vX.Y.Z` on a commit of `master`)
   still releases, with the same checks and approval, and must match the version. If that release
   is rejected, delete the tag: a merge whose version is tagged publishes nothing.
