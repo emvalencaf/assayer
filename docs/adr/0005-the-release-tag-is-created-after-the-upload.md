@@ -12,10 +12,11 @@ other.
 
 GitHub does not let that token tag a commit whose workflows differ from those on
 `master`. A merge that changes one between the upload and the tag leaves the tag
-to the maintainer, who pushes it by hand; the failed run says how. A personal or
-app token with the `Workflows` permission would avoid this, and was rejected: it
-is one more powerful secret on the publishing path for a rare case, and the tags
-it created would start further publish runs.
+to the maintainer, who pushes it by hand; the failed run says how. Once the tag
+exists, the workflow token can create the Release, even though it could not
+create the tag. A personal or app token with the `Workflows` permission would
+avoid this, and was rejected: it is one more powerful secret on the publishing
+path for a rare case, and the tags it created would start further publish runs.
 
 Older runs are cancelled through the API (`scripts/release.py supersede`) rather
 than by `concurrency`, which cannot tell a run waiting for approval from one that

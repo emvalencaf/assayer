@@ -615,21 +615,12 @@ def test_a_failure_after_the_upload_says_how_to_finish_by_hand(world, failing):
     for step in (
         "Re-run the failed jobs",
         "git tag v0.2.0 abc && git push origin v0.2.0",
-        f"gh run download 42 --repo {REPO} --name dist --dir dist",
-        f"gh release create v0.2.0 --repo {REPO} --verify-tag --title v0.2.0 "
-        "--notes-file notes.md dist/*",
-        "'## [0.2.0]' section of CHANGELOG.md",
+        f"gh run rerun 42 --repo {REPO} --failed",
     ):
         assert step in summary
+    # the workflow token can create the Release once the tag exists
+    assert "gh release create" not in summary
     assert "HTTP 502" in done.stderr
-
-
-def test_the_manual_release_of_a_pre_release_is_marked_as_one(world):
-    world.run.data["release create"] = "error"
-
-    github_release(world, version="0.2.0rc1", check=False)
-
-    assert "--prerelease" in world.summary.read_text()
 
 
 # a newer run

@@ -363,27 +363,21 @@ def finish_by_hand(repo, version, sha):
     """How the maintainer completes a release whose upload happened (ADR 0005)."""
     tag = f"v{version}"
     run = os.environ.get("GITHUB_RUN_ID", "<run id>")
-    create = f"gh release create {tag} --repo {repo} --verify-tag --title {tag} "
-    create += "--notes-file notes.md dist/*"
-    if parsed(version).is_prerelease:
-        create += " --prerelease"
     return f"""## {version} is on PyPI, but its tag or GitHub Release is missing
 
 Nothing needs to be uploaded again. Re-run the failed jobs first: that is enough after a
-passing error. If it fails again, GitHub may be refusing the workflow token because the
-workflows on master changed since this commit. Then, with your own credentials:
+passing error. If it fails again, GitHub may be refusing to let the workflow token create the
+tag because the workflows on master changed since this commit. Then:
 
-1. Push the tag, if it does not exist yet. The Publish run it starts tries to create the Release:
+1. Push the tag with your own credentials, if it does not exist yet. The Publish run this
+   starts creates the Release:
 
        git tag {tag} {sha} && git push origin {tag}
 
-2. If the Release is still missing, put the '## [{version}]' section of CHANGELOG.md in
-   notes.md, then:
+2. If the Release is still missing after that run, re-run the failed jobs of this one. With
+   the tag in place, it creates only the Release:
 
-       gh run download {run} --repo {repo} --name dist --dir dist
-       {create}
-
-   If a Release of {tag} already exists as a draft, publish that one instead.
+       gh run rerun {run} --repo {repo} --failed
 """
 
 
