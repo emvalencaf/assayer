@@ -3,7 +3,7 @@
 Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
 protection of `master` and `development`, the comment lint, the draft pull request hook,
 the review task, the implement task with the labels that start it, and the documentation
-task, whose first real run is on the next release preparation.
+task.
 
 ## Services
 
@@ -304,8 +304,7 @@ A failed run is not retried automatically: the maintainer re-runs it.
 2. Done: comment lint.
 3. Done: review task (code and prompt reviews).
 4. Done: implement task.
-5. Documentation task: built, and the pre-commit wiki update removed with it. Its first
-   run is still to be verified.
+5. Done: documentation task, and the pre-commit wiki update removed with it.
 
 ## Verified on a real run
 
@@ -328,11 +327,17 @@ resumed after a skipped ticket) showed that:
 - the second run of #103 used the same branch and pull request;
 - merging closed the delivered tickets and the spec.
 
+The first documentation run (pull request #115, the preparation of 0.2.0) showed that:
+
+- the agent can write under `.wiki/` with the path rules of `--allowedTools`;
+- the action left no file the check refused;
+- the push to the release branch started CI and no review;
+- the transcript is saved under `document/`.
+
 ## To verify while building
 
-- Documentation, on its first run: that the agent can write under `.wiki/` and to
-  `README.md` with the path rules of `--allowedTools`, that the action leaves no file the
-  check refuses, and that the push starts CI and no review.
+- Documentation, on a release that makes the README wrong or incomplete: that the agent can
+  write to `README.md` with the path rules of `--allowedTools`.
 - Implement, on a resumed run with something to merge: that the branch receives
   `development` first, and whether a push that brings workflow changes merged from
   `development` is accepted without the workflows permission.
