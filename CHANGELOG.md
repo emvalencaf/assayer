@@ -5,6 +5,7 @@
 ### Changed
 - The code review and the prompt review run only on the software factory's pull requests (`feat/factory-spec-<number>`). Other pull requests are reviewed in the local session that writes them.
 - `docs/software-factory.md` records what the first run of the documentation task showed (#115).
+- The CI, Publish and Release check workflows use Node.js 24 versions of their actions, pinned by commit SHA (#71); `pypa/gh-action-pypi-publish` stays on `release/v1` (#119). CI keeps pruning the `uv` cache (`prune-cache: true`), which `setup-uv` no longer does by default.
 
 ## [0.2.0] - 2026-11-29
 
