@@ -10,6 +10,8 @@ prompt review, and any other file to the code review. Neither reads third-party 
 ``skills-lock.json`` lists at the base or the head), the ``.claude/skills/`` symlinks or the
 lock.
 
+Neither review reads a release preparation (``release_pr.py``).
+
 ``diff.patch`` holds the files of the review asked for, and ``other-files.txt`` names those
 of the other one. With no file to review, the ``has_files`` step output is ``false`` and
 nothing else is written. The prompt review also gets ``skill.md``, its skill as committed
@@ -31,6 +33,7 @@ import sys
 from pathlib import Path
 
 from load_prompt import STABLE_REF, read_prompt
+from release_pr import is_release_preparation
 
 PROMPT_SKILL = ".agents/skills/prompt-review/SKILL.md"
 LOCK = "skills-lock.json"
@@ -66,6 +69,11 @@ def review_of(path, third_party):
     if parts[:2] in ([".github", "prompts"], ["docs", "agents"]):
         return "prompt"
     return "prompt" if path in ("AGENTS.md", "CLAUDE.md") else "code"
+
+
+def write_has_files(output, found):
+    with output.open("a") as written:
+        written.write(f"has_files={'true' if found else 'false'}\n")
 
 
 def api(path, *flags):
@@ -112,6 +120,7 @@ def main():
     parser.add_argument("--output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
+    parser.add_argument("--head-ref", required=True, help="name of the head branch")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
@@ -123,12 +132,15 @@ def main():
     names = git_output("diff", "--no-renames", "--name-only", "-z", changes).split("\0")[:-1]
     if not names:
         sys.exit(f"prepare_review: empty diff between {args.base} and {args.head}")
+    if is_release_preparation(args.head_ref, names):
+        write_has_files(args.output, False)
+        print("prepare_review: a release preparation is not reviewed")
+        return
     third_party = third_party_skills(args.base, args.head)
     reviews = {name: review_of(name, third_party) for name in names}
     mine = [name for name, review in reviews.items() if review == args.review]
     others = [name for name, review in reviews.items() if review not in (None, args.review)]
-    with args.output.open("a") as output:
-        output.write(f"has_files={'true' if mine else 'false'}\n")
+    write_has_files(args.output, mine)
     if not mine:
         print(f"prepare_review: nothing for the {args.review} review")
         return

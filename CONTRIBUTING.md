@@ -8,9 +8,9 @@ issues, comment or open pull requests. This guide is for collaborators and their
 > `gh api -X PUT repos/emvalencaf/assayer/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
 
 > First time here? Run `scripts/setup.sh` to enable the git hooks: `pre-commit`
-> (Unicode check, ruff lint/format, comment lint, and `.wiki/` update when code
-> changes — skip the last with `SKIP_WIKI_UPDATE=1`) and `commit-msg` (enforces
-> the format below).
+> (Unicode check, ruff lint/format, comment lint, and strict validation of a staged
+> `.wiki/`) and `commit-msg` (enforces the format below). A commit does not update
+> `.wiki/`: the documentation task does it when a release is prepared.
 
 ## Branch strategy
 
@@ -35,8 +35,7 @@ Workflow:
 2. `git switch -c <tag>/<short-description>` (e.g. `feat/query-skill`)
 3. Commit following the convention below.
 4. Open a PR **into `development`**. Work branches are kept after merge.
-5. To release, open a PR from `development` **into `master`** and update
-   [CHANGELOG.md](CHANGELOG.md).
+5. To release, follow [Releasing](#releasing).
 
 Branch names use the same `tag` list as commits, lowercase, words separated by
 `-`. The software factory delivers a spec on `feat/factory-spec-<number>`.
@@ -46,10 +45,18 @@ Branch names use the same `tag` list as commits, lowercase, words separated by
 Releases are published to PyPI as `llm-assayer-eval` by `.github/workflows/publish.yml`, through
 trusted publishing (no token is stored). Set that up once with `scripts/setup-pypi-publishing.sh`.
 
-1. In a work branch merged into `development` by PR, set `version` in `pyproject.toml` and move `Unreleased` in
-   [CHANGELOG.md](CHANGELOG.md) under the new version.
-2. Open a PR from `development` into `master` and merge it.
-3. `git switch master && git pull`, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
+1. On a branch named `chore/release-X.Y.Z` (no `v`), set `version` in `pyproject.toml`, update
+   `uv.lock` and move `Unreleased` in [CHANGELOG.md](CHANGELOG.md) under the new version.
+2. Open a PR from it into `development`. This release preparation may change only
+   `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `README.md` and `.wiki/`: it gets CI and the
+   documentation task, and neither the code review nor the prompt review. With any other file
+   it is an ordinary PR, reviewed as usual, with no documentation.
+3. Mark it ready and wait for the documentation commit, which updates `.wiki/` and `README.md`
+   (a run with nothing to document commits nothing). Read it and merge. Until the PR of the
+   next step is merged, merge nothing else into `development`; this is a convention that
+   nothing enforces.
+4. Open a PR from `development` into `master` and merge it.
+5. `git switch master && git pull`, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
    The workflow refuses a tag that differs from the `pyproject.toml` version.
 
 A PyPI release cannot be overwritten, only yanked, so the tag is the point of no return.
@@ -105,7 +112,9 @@ Co-Authored-By: <model name> <noreply@anthropic.com>
   change. It is the UUID in the session's scratchpad path and transcript
   filename. Omit the line when the commit was not made in a Claude Code session.
 - `Co-Authored-By` (required) names the model that co-authored the commit, exactly as given
-  in the session's attribution instructions.
+  in the session's attribution instructions. The software factory's documentation task
+  is given only a model alias and no attribution, so its commits name the family:
+  `Claude Sonnet`.
 
 ### Example
 
@@ -135,6 +144,7 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
   opened ready, marked ready or reopened: a code review for code, configuration and
   `docs/adr/` (`.github/workflows/review.yml`), and a prompt review for agent
   instructions and the repository's own skills (`.github/workflows/prompt-review.yml`).
+  A release preparation gets neither (see [Releasing](#releasing)).
   A push alone starts none: turn the PR into a draft and mark it ready to ask again. The
   reviews are informative, not required checks. Their prompts, and the `prompt-review`
   skill, are those merged into `development`, so a PR that changes one is not reviewed

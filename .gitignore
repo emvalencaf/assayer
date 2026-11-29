@@ -34,3 +34,4 @@ graphify-out/
 
 # Software factory run files
 .factory/
+.release/
