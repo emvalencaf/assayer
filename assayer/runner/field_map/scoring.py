@@ -103,7 +103,11 @@ def _score_list(
         return MetricOutcome(
             failures=[
                 EvaluationFailure(
-                    "list_alignment", error, trajectory.case_id, field, trajectory.repetition
+                    "list_alignment",
+                    error,
+                    trajectory.case_id,
+                    field,
+                    repetition=trajectory.repetition,
                 )
             ]
         )

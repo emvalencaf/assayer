@@ -73,8 +73,7 @@ def plan_export(experiment: Experiment, *, include_content: bool = True) -> Expo
     notes: list[str] = []
     by_case: dict[str | None, list[str]] = {}
     by_repetition: dict[tuple[str | None, int], list[str]] = {}
-    steps_by_scope: dict[tuple[str | None, int, str], list[str]] = {}
-    steps_by_key: dict[str, list[str]] = {}
+    steps_by_key: dict[str, list[tuple[Trajectory, str]]] = {}
     for trajectory in experiment.trajectories:
         t_id = trajectory_id(experiment.name, trajectory.case_id, trajectory.repetition)
         if trajectory.case_id is None:
@@ -85,30 +84,20 @@ def plan_export(experiment: Experiment, *, include_content: bool = True) -> Expo
         for index, step in enumerate(trajectory.steps):
             key = step_key(trajectory, index)
             s_id = step_id(t_id, key)
-            steps_by_key.setdefault(key, []).append(s_id)
-            scope = (trajectory.case_id, trajectory.repetition, key)
-            steps_by_scope.setdefault(scope, []).append(s_id)
+            steps_by_key.setdefault(key, []).append((trajectory, s_id))
             planned.append(_step_item(trajectory, t_id, step, key, include_content))
 
     ids = score_ids(experiment)
     for score, s_id in zip(experiment.scores, ids, strict=True):
         target_id, owner = None, None  # owner: the Trajectory a trajectory Score belongs to
         if score.target == "step":
-            if score.case_id is None and score.repetition is None:
-                candidates = steps_by_key.get(score.target_id, [])
-            elif score.case_id is not None and score.repetition is not None:
-                candidates = steps_by_scope.get(
-                    (score.case_id, score.repetition, score.target_id), []
-                )
-            else:  # a partial origin: whatever the Score says must match
-                candidates = [
-                    found
-                    for (case_id, repetition, key), found_ids in steps_by_scope.items()
-                    if key == score.target_id
-                    and score.case_id in (None, case_id)
-                    and score.repetition in (None, repetition)
-                    for found in found_ids
-                ]
+            # Whatever the Score says about its origin must match; what it omits is not filtered.
+            candidates = [
+                found
+                for trajectory, found in steps_by_key.get(score.target_id, [])
+                if score.case_id in (None, trajectory.case_id)
+                and score.repetition in (None, trajectory.repetition)
+            ]
             target_id = candidates[0] if len(candidates) == 1 else None
         elif score.target == "trajectory":
             if score.repetition is None:

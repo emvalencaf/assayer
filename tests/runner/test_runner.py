@@ -4,12 +4,13 @@ import json
 
 import pytest
 
-from assayer.metrics.metric import Metric
+from assayer.metrics.metric import Detailed, Metric
 from assayer.models import (
     Case,
     Dataset,
     Experiment,
     PricingConfig,
+    Score,
     Step,
     TokenUsage,
     Trajectory,
@@ -319,3 +320,60 @@ class TestPortedFromTheLegacyPipelines:
 
         usage = experiment.trajectories[0].total_usage(experiment.pricing)
         assert (usage.input_tokens, usage.output_tokens, usage.cost_usd) == (3, 2, 7.0)
+
+
+class TestScoreOrigin:
+    @staticmethod
+    def _run(metric, repetitions=2):
+        target = lambda v: Trajectory(steps=[Step(kind="tool", id="s1")])
+        runner = Runner(target, [metric], repetitions=repetitions)
+        return runner.run(Dataset("d", [Case(input="a", id="c1"), Case(input="b", id="c2")]))
+
+    def test_trajectory_scores_carry_the_repetition_and_no_case_id(self):
+        experiment = self._run(Metric(name="m", level="trajectory", fn=lambda t, c: 1.0))
+
+        assert [(s.target_id, s.case_id, s.repetition) for s in experiment.scores] == [
+            (c, None, r) for c in ("c1", "c2") for r in range(2)
+        ]
+
+    def test_step_scores_and_failures_carry_case_and_repetition(self):
+        def fail(step, case):
+            raise RuntimeError("boom")
+
+        scored = self._run(Metric(name="m", level="step", fn=lambda s, c: 1.0))
+        failing = self._run(Metric(name="m", level="step", fn=fail))
+
+        expected = [("s1", c, r) for c in ("c1", "c2") for r in range(2)]
+        assert [(s.target_id, s.case_id, s.repetition) for s in scored.scores] == expected
+        assert [(f.target_id, f.case_id, f.repetition) for f in failing.failures] == expected
+
+    def test_other_details_of_a_step_metric_get_no_case_id(self):
+        def fn(step, case):
+            details = [
+                Score(name="trajectory", value=1.0, target_id=case.id),
+                Score(name="elsewhere", value=1.0, target_id="other"),
+                Score(name="experiment", value=1.0, target="experiment"),
+            ]
+            return Detailed(1.0, details)
+
+        experiment = self._run(Metric(name="m", level="step", fn=fn), repetitions=1)
+
+        origins = {(s.name, s.case_id, s.repetition) for s in experiment.scores if s.name != "m"}
+        assert origins == {
+            ("trajectory", None, 0),
+            ("elsewhere", None, None),
+            ("experiment", None, None),
+        }
+
+    def test_the_origin_a_step_metric_sets_is_kept(self):
+        def fn(step, case):
+            own = Score(
+                name="own", value=1.0, target="step", target_id="x", case_id="k", repetition=7
+            )
+            return Detailed(1.0, [own])
+
+        experiment = self._run(Metric(name="m", level="step", fn=fn), repetitions=1)
+
+        assert {(s.case_id, s.repetition) for s in experiment.scores if s.name == "own"} == {
+            ("k", 7)
+        }

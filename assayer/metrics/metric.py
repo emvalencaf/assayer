@@ -172,7 +172,9 @@ class Metric:
             if missing:
                 error = f"missing required input: {', '.join(missing)}"
                 return MetricOutcome(
-                    failures=[EvaluationFailure(self.name, error, target_id, field, repetition)]
+                    failures=[
+                        EvaluationFailure(self.name, error, target_id, field, repetition=repetition)
+                    ]
                 )
             result = self.fn(subject, case, **(params or {}))
             if result is None:
@@ -190,7 +192,9 @@ class Metric:
             )
         except Exception as exc:
             return MetricOutcome(
-                failures=[EvaluationFailure(self.name, str(exc), target_id, field, repetition)]
+                failures=[
+                    EvaluationFailure(self.name, str(exc), target_id, field, repetition=repetition)
+                ]
             )
         details = [self._with_repetition(d, target_id, repetition) for d in detailed.details]
         return MetricOutcome(scores=[score, *details])
@@ -200,8 +204,7 @@ class Metric:
     ) -> Score:
         """Give a trajectory Score of the subject's Case, without a repetition, the subject's."""
         if (
-            self.level == "trajectory"
-            and score.target == "trajectory"
+            score.target == "trajectory"
             and score.repetition is None
             and score.target_id == target_id
         ):

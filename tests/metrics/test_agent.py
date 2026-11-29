@@ -322,3 +322,19 @@ class TestEndStateMatchRepetition:
         outcome = _metric("end_state_match").evaluate(trajectory, case)
 
         assert [f.repetition for f in outcome.failures] == [1]
+
+
+class TestToolArgumentMatchOrigin:
+    def test_step_scores_carry_case_and_repetition(self):
+        case = Case(input="q", expected_tool_calls=[{"name": "t", "arguments": {"a": 1}}])
+        trajectory = Trajectory(
+            steps=[Step(kind="tool", id="s0", name="t", input={"a": 1})],
+            case_id="c1",
+            repetition=2,
+        )
+
+        scores = _metric("tool_argument_match").evaluate(trajectory, case).scores
+
+        step = [s for s in scores if s.target == "step"]
+        assert [(s.target_id, s.case_id, s.repetition) for s in step] == [("s0", "c1", 2)]
+        assert [s.case_id for s in scores if s.target == "trajectory"] == [None]

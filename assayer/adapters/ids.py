@@ -39,44 +39,50 @@ def score_ids(experiment: Experiment) -> list[str]:
     A Score is identified by its target, metric and Field. A trajectory Score also by its
     repetition (and a step Score its Case, when the Step id repeats in the Experiment), so its
     id does not depend on the order or on the other Scores. Other Scores sharing those are
-    told apart by their order among them.
+    told apart by their order among them. See
+    `docs/adr/0004-score-export-ids-come-from-the-origin-of-the-score.md`.
     """
     step_keys = Counter(
         step_key(t, i) for t in experiment.trajectories for i in range(len(t.steps))
     )
-
-    def scoped(score: Score) -> tuple | None:
-        """What tells a Score apart from others of its key: its repetition, and for a step
-        whose id repeats in the Experiment, its Case too; None if it has nothing."""
-        if score.target == "trajectory" and score.repetition is not None:
-            return (score.repetition,)
-        if (
-            score.target == "step"
-            and score.case_id is not None
-            and score.repetition is not None
-            and step_keys[score.target_id] > 1
-        ):
-            return (score.case_id, score.repetition)
-        return None
-
-    repeated = {_score_key(s) for s in experiment.scores if scoped(s) is not None}
-    seen: dict[tuple, int] = {}
+    origins = [_id_origin(score, step_keys) for score in experiment.scores]
+    keys_with_origin = {
+        _score_key(score)
+        for score, origin in zip(experiment.scores, origins, strict=True)
+        if origin is not None
+    }
+    seen: Counter[tuple] = Counter()
     ids = []
-    for score in experiment.scores:
+    for score, origin in zip(experiment.scores, origins, strict=True):
         key = _score_key(score)
-        scope = scoped(score)
-        if scope is not None:
-            slot: tuple = (*key, *scope)
-            number = seen.get(slot, 0)
-            tail = scope if number == 0 else (*scope, "again", number)
-        else:
-            slot = (*key, None)
-            number = seen.get(slot, 0)
-            marker = ("unrepeated",) if key in repeated else ()
+        identity = (key, origin)
+        number = seen[identity]
+        seen[identity] += 1
+        if origin is None:
+            marker = ("unrepeated",) if key in keys_with_origin else ()
             tail = (*marker, number)
-        seen[slot] = number + 1
+        else:
+            tail = origin if number == 0 else (*origin, "again", number)
         ids.append(_derive("score", experiment.name, *key, *tail))
     return ids
+
+
+def _id_origin(score: Score, step_keys: Counter[str]) -> tuple | None:
+    """The part of the Score's origin that goes into its id; None if none does.
+
+    That is the repetition of a trajectory Score, and the Case and repetition of a step Score
+    whose Step id repeats in the Experiment.
+    """
+    if score.target == "trajectory" and score.repetition is not None:
+        return (score.repetition,)
+    if (
+        score.target == "step"
+        and score.case_id is not None
+        and score.repetition is not None
+        and step_keys[score.target_id] > 1
+    ):
+        return (score.case_id, score.repetition)
+    return None
 
 
 def _score_key(score: Score) -> tuple:
