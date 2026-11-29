@@ -3,7 +3,8 @@ name: Publish
 # Runs on a merge into master and on a version tag (see "Releasing" in CONTRIBUTING.md); the
 # decisions are in scripts/release.py. Publishing uses PyPI trusted publishing: no token is
 # stored, PyPI trusts this workflow file and environment, and the environment holds the
-# approval. Set both up with scripts/setup-pypi-publishing.sh.
+# approval. Set both up with scripts/setup-pypi-publishing.sh. Why it is built this way:
+# docs/adr/0005-the-release-tag-is-created-after-the-upload.md.
 
 on:
   push:
