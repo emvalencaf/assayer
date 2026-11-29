@@ -43,7 +43,10 @@ Branch names use the same `tag` list as commits, lowercase, words separated by
 ## Releasing
 
 Releases are published to PyPI as `llm-assayer-eval` by `.github/workflows/publish.yml`, through
-trusted publishing (no token is stored). Set that up once with `scripts/setup-pypi-publishing.sh`.
+trusted publishing (no token is stored). A merge into `master` whose version has no `vX.Y.Z` tag
+starts a release; not every merge is one. Set up PyPI and the `pypi` environment, with its
+required reviewer, once with `scripts/setup-pypi-publishing.sh`: without that reviewer nothing
+waits for an approval.
 
 1. On a branch named `chore/release-X.Y.Z` (no `v`), set `version` in `pyproject.toml`, update
    `uv.lock` and move `Unreleased` in [CHANGELOG.md](CHANGELOG.md) under the new version.
@@ -55,11 +58,27 @@ trusted publishing (no token is stored). Set that up once with `scripts/setup-py
    (a run with nothing to document commits nothing). Read it and merge. Until the PR of the
    next step is merged, merge nothing else into `development`; this is a convention that
    nothing enforces.
-4. Open a PR from `development` into `master` and merge it.
-5. `git switch master && git pull`, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
-   The workflow refuses a tag that differs from the `pyproject.toml` version.
+4. Open a PR from `development` into `master`. The `Release check` job reports a version with
+   no `## [X.Y.Z]` section in the CHANGELOG. Merge it.
+5. Wait for the `Publish` run: the tests pass, the built wheel installs and imports, and the
+   commit, the CHANGELOG section and the version are checked. Then approve the `pypi`
+   deployment. After PyPI accepts the upload, the run creates the tag `vX.Y.Z` and a GitHub
+   Release with that CHANGELOG section, the wheel and the sdist. A pre-release version (such as
+   `0.2.0rc1`) is marked as one. Do not create the tag yourself.
 
-A PyPI release cannot be overwritten, only yanked, so the tag is the point of no return.
+A PyPI release cannot be overwritten, only yanked, so the approval is the point of no return.
+
+- **Rejected or never approved:** no tag is created, so the next merge into `master` offers the
+  same version again, built from the newer commit. A newer run cancels one still waiting.
+- **The tag or the Release failed after the upload:** re-run the failed jobs of that run. It
+  creates only what is missing and uploads nothing.
+- **A tag pushed by hand** (`git tag vX.Y.Z && git push origin vX.Y.Z` on a commit of `master`)
+  still releases, with the same checks and approval, and must match the version. If that release
+  is rejected, delete the tag: a merge whose version is tagged publishes nothing.
+- **A version lower than the latest tag** is refused: fixes for older lines are not released.
+- **Unreleased changes:** when the `assayer` package, the dependencies or the extras differ from
+  the latest tag and the version is still that tag's, the PR into `master` gets a warning and a
+  comment, and the run after the merge repeats it in its summary. It never blocks.
 
 ## Commit convention
 

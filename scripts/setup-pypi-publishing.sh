@@ -199,6 +199,27 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
+# configure_environment sets the required reviewer and the deployment rules; both are
+# safe to repeat. It reads the globals of run_wizard.
+configure_environment() {
+  local api="repos/$REPO_SLUG/environments/$ENVIRONMENT" owner_id existing rule
+  owner_id=$(gh api "users/$REPO_OWNER" -q .id) || return 1
+  gh api -X PUT "$api" --silent --input - <<JSON || return 1
+{
+  "reviewers": [{ "type": "User", "id": $owner_id }],
+  "prevent_self_review": false,
+  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
+}
+JSON
+  existing=$(gh api "$api/deployment-branch-policies" -q '.branch_policies[] | "\(.type) \(.name)"') \
+    || return 1
+  for rule in "branch master" "tag v*"; do
+    grep -qxF "$rule" <<<"$existing" && continue
+    gh api -X POST "$api/deployment-branch-policies" --silent \
+      -f "type=${rule%% *}" -f "name=${rule#* }" || return 1
+  done
+}
+
 run_wizard() {
 
 TOTAL_STAGES=4
@@ -236,31 +257,32 @@ step "Click 'Add'. The publisher then shows in the 'Pending publishers' list."
 note "A typo here makes the first publish fail with a 'trusted publisher' error."
 pause "Pending publisher added? Press Enter"
 
-stage "GitHub: create the '$ENVIRONMENT' environment"
-say "The workflow's publish job runs in the '$ENVIRONMENT' environment; PyPI checks its name."
-if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 \
-   && gh api -X PUT "repos/$REPO_SLUG/environments/$ENVIRONMENT" >/dev/null 2>&1; then
-  printf '  %s✓ created%s environment %s on %s\n' "$GREEN" "$RESET" "$ENVIRONMENT" "$REPO_SLUG"
+stage "GitHub: protect the '$ENVIRONMENT' environment"
+say "The upload runs in the '$ENVIRONMENT' environment; PyPI checks its name. This stage makes"
+say "$REPO_OWNER its required reviewer, so every upload waits for that approval, and lets only"
+say "master and v* tags deploy to it."
+if confirm "Configure the environment on $REPO_SLUG now?" && configure_environment; then
+  printf '  %s✓ configured%s environment %s on %s\n' "$GREEN" "$RESET" "$ENVIRONMENT" "$REPO_SLUG"
 else
-  warn "couldn't create it with gh, so do it by hand"
-  open_url "https://github.com/$REPO_SLUG/settings/environments/new"
-  step "Name it '$ENVIRONMENT' and click 'Configure environment'."
-  SKIPPED+=("GitHub environment '$ENVIRONMENT' (Settings > Environments)")
+  warn "not configured with gh, so do it by hand"
+  open_url "https://github.com/$REPO_SLUG/settings/environments"
+  step "Open (or create) the environment '$ENVIRONMENT'."
+  step "Under 'Required reviewers' add $REPO_OWNER; leave 'Prevent self-review' unchecked."
+  step "Under 'Deployment branches and tags' choose selected ones: branch 'master', tag 'v*'."
+  SKIPPED+=("Environment '$ENVIRONMENT': reviewer and deployment rules (Settings > Environments)")
 fi
-step "Optional but recommended: in the environment, add yourself under 'Required reviewers',"
-step "so a tag push waits for your approval before anything is uploaded."
 open_url "https://github.com/$REPO_SLUG/settings/environments"
+step "Check that the reviewer and the two deployment rules are listed."
+note "Without a required reviewer, a merge into master publishes with no approval."
 pause "Environment ready? Press Enter"
 
 stage "Release: what happens next"
-say "Nothing is published yet. To release v0.1.0:"
-step "Merge the release PR (development into master)."
-step "On master: git switch master && git pull"
-step "Tag and push: git tag v0.1.0 && git push origin v0.1.0"
-step "Watch the 'Publish' run in the Actions tab, approve it if you set reviewers."
-step "Check https://pypi.org/project/$PYPI_PROJECT/ and: pip install $PYPI_PROJECT"
+say "Nothing is published by this wizard. To release a version:"
+step "Prepare it as in 'Releasing' in CONTRIBUTING.md and merge development into master."
+step "Watch the 'Publish' run in the Actions tab and approve the '$ENVIRONMENT' deployment."
+step "The run then creates the tag and the GitHub Release."
 open_url "https://github.com/$REPO_SLUG/actions/workflows/$WORKFLOW"
-note "PyPI releases cannot be overwritten, only yanked, so the tag is the point of no return."
+note "PyPI releases cannot be overwritten, only yanked, so the approval is the point of no return."
 pause "Press Enter to finish"
 
 finish

@@ -1,48 +1,144 @@
 name: Publish
 
-# Runs when a version tag is pushed (see "Releasing" in CONTRIBUTING.md). Publishing uses
-# PyPI trusted publishing: no token is stored, PyPI trusts this workflow and environment.
-# Set it up once with scripts/setup-pypi-publishing.sh.
+# Runs on a merge into master and on a version tag (see "Releasing" in CONTRIBUTING.md); the
+# decisions are in scripts/release.py. Publishing uses PyPI trusted publishing: no token is
+# stored, PyPI trusts this workflow file and environment, and the environment holds the
+# approval. Set both up with scripts/setup-pypi-publishing.sh.
 
 on:
   push:
+    branches: [master]
     tags: ["v*"]
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # cancels older runs
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: false
-      - name: The tag matches the version in pyproject.toml
-        run: |
-          version=$(uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not match pyproject version ${version}"
-            exit 1
-          fi
+      - name: Cancel older runs that are not publishing yet
+        run: >-
+          uv run scripts/release.py supersede
+          --repo "$GITHUB_REPOSITORY" --run-number "$GITHUB_RUN_NUMBER"
+      - id: plan
+        name: Decide what to release
+        run: >-
+          uv run scripts/release.py plan
+          --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --sha "$(git rev-parse HEAD)"
+
+  test:
+    name: Tests
+    needs: plan
+    if: needs.plan.outputs.mode != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+      - run: uv run --extra all --group dev pytest
+
+  build:
+    name: Build
+    needs: plan
+    if: needs.plan.outputs.mode != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
       - run: uv build
+      - name: The wheel installs in a clean environment and imports
+        run: |
+          uv venv "$RUNNER_TEMP/clean"
+          uv pip install --python "$RUNNER_TEMP/clean/bin/python" dist/*.whl
+          cd "$RUNNER_TEMP" && clean/bin/python -I -c "import assayer"
+      - name: Take the uploaded files to complete an earlier upload
+        if: needs.plan.outputs.mode == 'complete'
+        run: uv run scripts/release.py verify-published dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist
-          path: dist/
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          overwrite: true
 
   publish:
     name: Publish to PyPI
-    needs: build
+    needs: [plan, test, build]
+    if: needs.plan.outputs.mode == 'publish'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
+      contents: read
       id-token: write # trusted publishing
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
+      - id: check
+        name: Compare the build with what PyPI already has
+        run: uv run scripts/release.py upload-check dist
       - uses: pypa/gh-action-pypi-publish@release/v1
+        if: steps.check.outputs.upload == 'true'
+        with:
+          # the rest of a partial upload; the check above compared what is there
+          skip-existing: true
+
+  github-release:
+    name: GitHub Release
+    needs: [plan, test, build, publish]
+    if: >-
+      !cancelled() && needs.test.result == 'success' && needs.build.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (needs.plan.outputs.mode == 'complete' && needs.publish.result == 'skipped'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag and the Release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      # a tag created with this token starts no workflow
+      - name: Create what is missing of the tag and the Release
+        run: >-
+          uv run scripts/release.py github-release
+          --repo "$GITHUB_REPOSITORY" --sha "$(git rev-parse HEAD)" dist
