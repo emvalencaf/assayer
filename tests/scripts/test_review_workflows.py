@@ -65,6 +65,15 @@ def test_the_two_reviews_have_the_same_access_conditions():
     assert access("prompt") == access("code")
 
 
+@pytest.mark.parametrize("review", WORKFLOWS)
+def test_only_a_pull_request_of_the_factory_is_reviewed(review, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    branch_of = runpy.run_path(str(ROOT / "scripts" / "factory_github.py"))["branch_of"]
+    prefix = branch_of(7).removesuffix("7")
+
+    assert job(review)["if"].endswith(f" && startsWith(github.head_ref, '{prefix}')")
+
+
 @pytest.mark.parametrize(
     "review, tools", [("code", "Read,Grep,Glob,Agent"), ("prompt", "Read,Grep,Glob")]
 )

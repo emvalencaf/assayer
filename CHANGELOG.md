@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- The code review and the prompt review run only on the software factory's pull requests (`feat/factory-spec-<number>`). Other pull requests are reviewed in the local session that writes them.
 - `docs/software-factory.md` records what the first run of the documentation task showed (#115).
 
 ## [0.2.0] - 2026-11-29
