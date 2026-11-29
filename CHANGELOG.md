@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `docs/software-factory.md` records what the first run of the documentation task showed (#115).
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
