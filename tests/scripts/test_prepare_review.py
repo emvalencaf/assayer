@@ -95,7 +95,7 @@ def repo(tmp_path):
 
 @pytest.fixture
 def prepare(tmp_path, repo):
-    def run(commits, issues=None, title="a title", body="", review="code"):
+    def run(commits, issues=None, title="a title", body="", review="code", head_ref="feat/x"):
         data = tmp_path / "gh.json"
         data.write_text(json.dumps(issues or {}))
         tools = tmp_path / "bin"
@@ -118,6 +118,8 @@ def prepare(tmp_path, repo):
                 base,
                 "--head",
                 head,
+                "--head-ref",
+                head_ref,
                 "--repo",
                 "o/r",
                 "--out",
@@ -348,7 +350,7 @@ def test_no_place_to_write_the_output_fails(repo, tmp_path):
     command = [sys.executable, str(SCRIPT), "--review", "code", "--base", base, "--head", head]
 
     done = subprocess.run(
-        [*command, "--repo", "o/r", "--out", str(tmp_path / "out")],
+        [*command, "--head-ref", "feat/x", "--repo", "o/r", "--out", str(tmp_path / "out")],
         cwd=repo.path,
         env=environment,
         capture_output=True,
@@ -357,3 +359,23 @@ def test_no_place_to_write_the_output_fails(repo, tmp_path):
 
     assert done.returncode == 1
     assert "prepare_review: no --output and no GITHUB_OUTPUT" in done.stderr
+
+
+@pytest.mark.parametrize("review", ["code", "prompt"])
+def test_no_review_reads_a_release_preparation(repo, prepare, review):
+    commits = repo(files={"pyproject.toml": "1.2.3\n", "uv.lock": "x\n"})
+
+    result, out = prepare(commits, review=review, head_ref="chore/release-1.2.3")
+
+    assert result.returncode == 0, result.stderr
+    assert "has_files=false" in (out.parent.parent / "github_output").read_text()
+    assert not out.exists()
+
+
+def test_a_release_branch_with_another_file_is_reviewed(repo, prepare):
+    commits = repo(files={"pyproject.toml": "1.2.3\n", "assayer/x.py": "x = 1\n"})
+
+    result, out = prepare(commits, head_ref="chore/release-1.2.3")
+
+    assert result.returncode == 0, result.stderr
+    assert "pyproject.toml" in (out / "diff.patch").read_text()

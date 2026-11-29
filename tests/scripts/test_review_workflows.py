@@ -221,6 +221,7 @@ def test_only_the_agent_steps_get_the_subscription_token():
         ("review.yml", "review"),
         ("prompt-review.yml", "prompt-review"),
         ("implement-session.yml", "agent"),
+        ("document.yml", "agent"),
     )
     # the launcher and the workflow it calls pass every secret on to the session
     passed_on = (("implement.yml", "implement"), ("implement-run.yml", "session"))

@@ -41,6 +41,7 @@ jobs:
     env:
       BASE: ${{ github.event.pull_request.base.sha }}
       HEAD: ${{ github.event.pull_request.head.sha }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,7 +68,8 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           uv run --no-project scripts/prepare_review.py --review code \
-            --base "$BASE" --head "$HEAD" --repo "$GITHUB_REPOSITORY" --out .review
+            --base "$BASE" --head "$HEAD" --head-ref "$HEAD_REF" \
+            --repo "$GITHUB_REPOSITORY" --out .review
 
       - name: Review
         id: agent

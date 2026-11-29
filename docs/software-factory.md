@@ -2,14 +2,15 @@
 
 Design agreed on 2026-11-28. Implemented so far: the repository access settings, the
 protection of `master` and `development`, the comment lint, the draft pull request hook,
-the review task, and the implement task with the labels that start it.
+the review task, the implement task with the labels that start it, and the documentation
+task, whose first real run is on the next release preparation.
 
 ## Services
 
 | Slot | Product |
 | --- | --- |
 | Ticket tracker | GitHub Issues |
-| Ticket source | the maintainer; the retro task |
+| Ticket source | the maintainer |
 | Git host | GitHub |
 | Orchestrator | GitHub Actions |
 | Runner | GitHub Actions hosted runner |
@@ -33,7 +34,7 @@ Runners are disposable, so every agent run saves its transcript to the private r
 - GitHub's SSH host keys are fetched over HTTPS before the push, so that ssh never
   trusts a host on first use.
 - Written with a deploy key that can only write to `assayer-runs` and is given only to that
-  step. The retro task reads with a read-only credential.
+  step.
 - `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
   public repository are public.
 
@@ -47,8 +48,9 @@ also as they appear inside JSON. No step gets a secret in order to detect it.
   metadata, and the agent's execution file and answer. It compares the deploy key and the
   job's `GITHUB_TOKEN` by value. The subscription token is found by its format only, since
   no step but the agent's receives it. It runs when the agent step failed or was cancelled.
-- **Publishing:** the implement task also examines what it is about to publish, and
-  publishes nothing on a finding (see "Implement"). The finding goes to the alert.
+- **Publishing:** the implement and documentation tasks also examine what they are about
+  to publish, and publish nothing on a finding (see "Tasks"). The finding goes to the
+  alert.
 - **On a finding:** what is pushed holds `[REDACTED: <name or format>]` in place of the
   value. The same push adds `alerts/<date>-<run_id>-<task>-<hash>.md`, naming the task,
   the run, what was found and in which file, never the value.
@@ -117,11 +119,8 @@ the skill is not reviewed by its own new instructions.
 | `scripts/check_comments.py`; ruff `PGH003`, `PGH004` | pre-commit and CI | `noqa` or `type: ignore` without a rule code or a reason | blocks |
 | Same script | pre-commit and CI | comments addressed to agents, long comment blocks | warns |
 | Review task | PR | comments that work around an instruction, or record a decision that belongs in an ADR | review comment |
-| Retro task | after a release | recurring patterns, to turn into a new rule | issue |
 
 The criterion for "this comment should be an ADR" lives in `CODE_STANDARDS.md`.
-The vendored `retro` skill is not edited.
-
 ## Handing a spec to the factory
 
 Manual work is the default. The labels, and who applies each, are in
@@ -143,8 +142,8 @@ Manual work is the default. The labels, and who applies each, are in
   maintainer applies `ai-sdlc:implement` again.
 
 Triage stays manual, because it is where the maintainer decides how something
-will be built. Review, documentation and retro start from pull request events,
-with no label.
+will be built. Review and documentation start from pull request events, with no
+label.
 
 ## Tasks
 
@@ -205,9 +204,9 @@ Two reviews, each with its own workflow, run and comment: the code review
 (`.github/workflows/review.yml`) and the prompt review
 (`.github/workflows/prompt-review.yml`). Informative: not required checks.
 
-- **Trigger:** the maintainer opens, reopens or marks ready a PR into `development`;
-  later, also the documentation task's PR. Drafts are skipped, and a push alone starts
-  nothing.
+- **Trigger:** the maintainer opens, reopens or marks ready a PR into `development`.
+  Drafts are skipped, and a push alone starts nothing. A release preparation (see
+  "Documentation") gets neither review: the run succeeds without calling the agent.
 - **Which review reads a file:** in CI, `scripts/prepare_review.py` says; the
   `prompt-review` skill states the same rules for a run by hand.
   - Prompt review: `.github/prompts/`, `docs/agents/`, the root `AGENTS.md` and
@@ -250,25 +249,43 @@ Two reviews, each with its own workflow, run and comment: the code review
 
 ### Documentation
 
-- **Trigger:** a PR from `development` is merged into `master`.
-- **Does:** runs `okf` (maintain) and `validate` over the release diff (the merge commit
-  against its first parent); records missing ADRs and glossary terms. Opens a PR into
-  `development`.
-- **Triggers next:** CI and the review task; then the retro task.
-- **Human re-enters:** reviewing the PR.
-- **No duplicate work:** one branch per merge commit SHA; runs are serialised.
+- **Release preparation:** a PR from `chore/release-X.Y.Z` into `development` whose changed
+  files are all among `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `README.md` and
+  `.wiki/` (`scripts/release_pr.py`). With any other file it is an ordinary PR: the reviews
+  run and this task does not.
+- **Trigger:** the maintainer opens, reopens or marks ready a release preparation, with
+  the conditions of the review task. Drafts are skipped and a push alone starts nothing;
+  to run again, the maintainer turns the PR into a draft and marks it ready. No label and
+  no launcher on `master`. PRs into `master` start no agent.
+- **Workflow:** `.github/workflows/document.yml`.
+- **Does:** reads the changes from the latest release tag `vX.Y.Z`, ancestor or not, to the
+  head of the PR; maintains `.wiki/` with the `okf` skill, within the scope that
+  `.wiki/index.md` declares; updates `README.md` only where the release made it wrong or
+  incomplete, keeping the sections of `CODE_STANDARDS.md`. The prompt is
+  `.github/prompts/document.md`.
+- **Writes:** one commit on the PR's branch, or nothing when there is nothing to document.
+  It is pushed with `FACTORY_TOKEN`, so that CI starts. It never writes ADRs or
+  `GLOSSARY.md`, and lists no candidates for them.
+- **Agent limits:** reads files and writes under `.wiki/` and to `README.md`; no shell, no
+  network. Sonnet; 15 minutes for the agent, 20 for its job.
+- **Before publishing:** a plain step validates the wiki with `--strict`. Nothing is
+  published when that fails, when the run changed any other file (what the Claude action
+  itself restores from the base branch aside, none of which is committed) or when the
+  secret detector finds something; a finding is not announced. The push is in another job,
+  on a clean runner, which examines the commit again
+  ([ADR 0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md)).
+- **Transcripts:** saved under `document/`, from a restored checkout.
+- **Triggers next:** CI.
+- **Human re-enters:** waits for the commit, reads it, and merges before releasing.
+- **No duplicate work:** one run each time the PR becomes ready; a new one cancels the run
+  in progress. Not a required check.
 
-This task replaces the `.wiki/` update in `.githooks/pre-commit`. The hook keeps
-validating a staged bundle. The wiki may lag between releases.
+This task replaces the `.wiki/` update in `.githooks/pre-commit`, which is removed after
+its first good run (#107). The hook keeps validating a staged bundle. The wiki may lag
+between releases.
 
-### Retro
-
-- **Trigger:** the documentation task finishes.
-- **Does:** runs `retro` over the release's PRs, review comments, run logs and transcripts.
-- **Writes:** one issue.
-- **Triggers next:** nothing.
-- **Human re-enters:** choosing what to apply.
-- **No duplicate work:** comments on the open retro issue instead of filing another.
+There is no retrospective task: the retrospective is the maintainer's own step
+([why](../.out-of-scope/automated-retro.md)).
 
 A failed run is not retried automatically: the maintainer re-runs it.
 
@@ -276,9 +293,9 @@ A failed run is not retried automatically: the maintainer re-runs it.
 
 | Automation | Skills |
 | --- | --- |
-| Now | `code-review`, `prompt-review`, `okf`, `validate`, `retro` |
+| Now | `code-review`, `prompt-review`, `okf`, `validate` |
 | Started by a label the maintainer adds | `factory-implement-spec`, `factory-implement` |
-| Manual only | `triage`, `grilling`, `grill-me`, `grill-with-docs`, `wayfinder`, `to-spec`, `teach`, `wait-what`, `handoff` |
+| Manual only | `retro`, `triage`, `grilling`, `grill-me`, `grill-with-docs`, `wayfinder`, `to-spec`, `teach`, `wait-what`, `handoff` |
 
 ## Build order
 
@@ -287,8 +304,8 @@ A failed run is not retried automatically: the maintainer re-runs it.
 2. Done: comment lint.
 3. Done: review task (code and prompt reviews).
 4. Done: implement task.
-5. Documentation task; remove the pre-commit wiki update only after its first good run.
-6. Retro task.
+5. Documentation task: built. Remove the pre-commit wiki update only after its first good
+   run (#107).
 
 ## Verified on a real run
 
@@ -313,12 +330,11 @@ resumed after a skipped ticket) showed that:
 
 ## To verify while building
 
-- The runs of a pull request opened with the default `GITHUB_TOKEN` wait for approval,
-  and the repository does not let Actions create pull requests; the documentation task
-  needs another identity, as the implement task does.
+- Documentation, on its first run: that the agent can write under `.wiki/` and to
+  `README.md` with the path rules of `--allowedTools`, that the action leaves no file the
+  check refuses, and that the push starts CI and no review.
 - Implement, on a resumed run with something to merge: that the branch receives
   `development` first, and whether a push that brings workflow changes merged from
   `development` is accepted without the workflows permission.
-- Whether skills marked `disable-model-invocation` (`retro`) run from the action's prompt.
 - Anthropic's consumer terms on automated use of a subscription were checked by the
   maintainer, who found this use allowed (#72).
