@@ -1,5 +1,14 @@
 # Update Log
 
+## 2026-11-29
+* **Update**: [Package organization](architecture/package-organization.md) records that PyPI publishing now starts from a merge into `master` with an untagged version, waits for approval, and creates the tag and GitHub Release only after the upload (0.2.0).
+* **Update**: The [root index](index.md) declares the scope of the bundle: the `assayer` package, the examples, the software factory and the getting started guide, with no skills. The `usage-report` page and the skills index are removed.
+* **Addition**: Documented the software factory: [tasks](factory/tasks.md) and [safeguards](factory/safeguards.md) (#65).
+* **Update**: [Getting started](getting-started.md) replaces the scaffold placeholder with how to install and run a first Experiment.
+* **Update**: [Metric contract](metrics/metric-contract.md) and [Adapters](architecture/adapters.md) record the fixes from the review of #103: what the Runner records on the Scores of a step metric, and step Scores with a partial origin.
+* **Update**: [Domain models](architecture/domain-models.md), [Metric contract](metrics/metric-contract.md) and [Adapters](architecture/adapters.md) record `case_id` on step Scores and failures (#52, #100): step Scores are linked to their Step by Case, repetition and Step id.
+* **Update**: [Domain models](architecture/domain-models.md), [Metric contract](metrics/metric-contract.md) and [Adapters](architecture/adapters.md) record `Score.repetition` and `EvaluationFailure.repetition` (#52, #99): trajectory Scores are linked to their Trajectory by Case and repetition, and the export ids of Scores with a repetition no longer depend on order.
+
 ## 2026-10-17
 * **Update**: [Package organization](architecture/package-organization.md) records the 0.1.1 fix: 0.1.0 had no PyPI description, so `pyproject.toml` now sets `readme`, authors, keywords, classifiers and project URLs, and the README links files by absolute URL.
 * **Update**: [Package organization](architecture/package-organization.md) records the tag-triggered PyPI publishing workflow (trusted publishing, tag must match the `pyproject.toml` version), the `scripts/setup-pypi-publishing.sh` wizard and the 0.1.0 release steps.
@@ -61,7 +70,7 @@
 * **Addition**: Documented the [package organization](architecture/package-organization.md) conventions.
 
 ## 2026-10-11
-* **Addition**: Documented the `usage-report` session recaps (`away_summary`) in [usage-report skill](skills/usage-report.md).
+* **Addition**: Documented the `usage-report` session recaps (`away_summary`) in the `usage-report` skill page (since removed).
 
 ## 2026-09-20
 * **Creation**: Scaffolded the Project knowledge bundle with `okf_init.py` — see [getting started](getting-started.md).

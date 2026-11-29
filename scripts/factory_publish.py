@@ -103,11 +103,7 @@ def push(args, pull, head):
         return
     if pull and not pull["draft"]:
         gh("pr", "ready", pull["number"], "--repo", args.repo, "--undo")
-    # the token of GH_TOKEN, and no credential the checkout may hold
-    git(
-        *("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"),
-        *("push", "-q", "origin", f"{ref}:{ref}"),
-    )
+    git(*github.GH_CREDENTIALS, "push", "-q", "origin", f"{ref}:{ref}")
 
 
 def body_of(args, pull, statuses, complete, report):

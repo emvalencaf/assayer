@@ -8,9 +8,9 @@ issues, comment or open pull requests. This guide is for collaborators and their
 > `gh api -X PUT repos/emvalencaf/assayer/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
 
 > First time here? Run `scripts/setup.sh` to enable the git hooks: `pre-commit`
-> (Unicode check, ruff lint/format, comment lint, and `.wiki/` update when code
-> changes — skip the last with `SKIP_WIKI_UPDATE=1`) and `commit-msg` (enforces
-> the format below).
+> (Unicode check, ruff lint/format, comment lint, and strict validation of a staged
+> `.wiki/`) and `commit-msg` (enforces the format below). A commit does not update
+> `.wiki/`: the documentation task does it when a release is prepared.
 
 ## Branch strategy
 
@@ -35,8 +35,7 @@ Workflow:
 2. `git switch -c <tag>/<short-description>` (e.g. `feat/query-skill`)
 3. Commit following the convention below.
 4. Open a PR **into `development`**. Work branches are kept after merge.
-5. To release, open a PR from `development` **into `master`** and update
-   [CHANGELOG.md](CHANGELOG.md).
+5. To release, follow [Releasing](#releasing).
 
 Branch names use the same `tag` list as commits, lowercase, words separated by
 `-`. The software factory delivers a spec on `feat/factory-spec-<number>`.
@@ -44,15 +43,51 @@ Branch names use the same `tag` list as commits, lowercase, words separated by
 ## Releasing
 
 Releases are published to PyPI as `llm-assayer-eval` by `.github/workflows/publish.yml`, through
-trusted publishing (no token is stored). Set that up once with `scripts/setup-pypi-publishing.sh`.
+trusted publishing (no token is stored). A merge into `master` whose version has no `vX.Y.Z` tag
+starts a release; not every merge is one. Set up PyPI and the `pypi` environment, with its
+required reviewer, once with `scripts/setup-pypi-publishing.sh`: without that reviewer nothing
+waits for an approval.
 
-1. In a work branch merged into `development` by PR, set `version` in `pyproject.toml` and move `Unreleased` in
-   [CHANGELOG.md](CHANGELOG.md) under the new version.
-2. Open a PR from `development` into `master` and merge it.
-3. `git switch master && git pull`, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
-   The workflow refuses a tag that differs from the `pyproject.toml` version.
+1. On a branch named `chore/release-X.Y.Z` (no `v`), set `version` in `pyproject.toml`, update
+   `uv.lock` and move `Unreleased` in [CHANGELOG.md](CHANGELOG.md) under the new version.
+2. Open a PR from it into `development`. This release preparation may change only
+   `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `README.md` and `.wiki/`: it gets CI and the
+   documentation task, and neither the code review nor the prompt review. With any other file
+   it is an ordinary PR, reviewed as usual, with no documentation.
+3. Mark it ready and wait for the documentation commit, which updates `.wiki/` and `README.md`
+   (a run with nothing to document commits nothing). Read it and merge. Until the PR of the
+   next step is merged, merge nothing else into `development`; this is a convention that
+   nothing enforces.
+4. Open a PR from `development` into `master`. The `Release check` job reports a version with
+   no `## [X.Y.Z]` section in the CHANGELOG. Merge it.
+5. Wait for the `Publish` run: the tests pass, the built wheel installs and imports, and the
+   commit, the CHANGELOG section and the version are checked. Then approve the `pypi`
+   deployment. After PyPI accepts the upload, the run creates the tag `vX.Y.Z` and a GitHub
+   Release with that CHANGELOG section, the wheel and the sdist. A pre-release version (such as
+   `0.2.0rc1`) is marked as one. Do not create the tag yourself.
 
-A PyPI release cannot be overwritten, only yanked, so the tag is the point of no return.
+A PyPI release cannot be overwritten, only yanked, so the approval is the point of no return.
+
+- **Rejected or never approved:** no tag is created, so the next merge into `master` offers the
+  same version again, built from the newer commit. A newer run cancels one still waiting, and
+  re-running the replaced one uploads nothing. A merge does not cancel the run of a tag pushed
+  by hand for its own version.
+- **The tag or the Release failed after the upload:** re-run the failed jobs of that run. It
+  creates only what is missing and uploads nothing. A later merge fails rather than tag a commit
+  that may not be the one uploaded.
+- **Re-running keeps failing:** GitHub refuses to let the workflow token tag a commit whose
+  `.github/workflows/` differ from those on `master`, which happens when a merge that changes a
+  workflow lands before the tag is created. Push the tag yourself
+  (`git tag vX.Y.Z <released sha> && git push origin vX.Y.Z`): the run this starts creates the
+  Release. If it does not, re-run the failed jobs of the first run. The failed run's summary
+  gives the exact commands.
+- **A tag pushed by hand** (`git tag vX.Y.Z && git push origin vX.Y.Z` on a commit of `master`)
+  still releases, with the same checks and approval, and must match the version. If that release
+  is rejected, delete the tag: a merge whose version is tagged publishes nothing.
+- **A version lower than the latest tag** is refused: fixes for older lines are not released.
+- **Unreleased changes:** when the `assayer` package, the dependencies or the extras differ from
+  the latest tag and the version is still that tag's, the PR into `master` gets a warning and a
+  comment, and the run after the merge repeats it in its summary. It never blocks.
 
 ## Commit convention
 
@@ -105,7 +140,9 @@ Co-Authored-By: <model name> <noreply@anthropic.com>
   change. It is the UUID in the session's scratchpad path and transcript
   filename. Omit the line when the commit was not made in a Claude Code session.
 - `Co-Authored-By` (required) names the model that co-authored the commit, exactly as given
-  in the session's attribution instructions.
+  in the session's attribution instructions. The software factory's documentation task
+  is given only a model alias and no attribution, so its commits name the family:
+  `Claude Sonnet`.
 
 ### Example
 
@@ -135,6 +172,7 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
   opened ready, marked ready or reopened: a code review for code, configuration and
   `docs/adr/` (`.github/workflows/review.yml`), and a prompt review for agent
   instructions and the repository's own skills (`.github/workflows/prompt-review.yml`).
+  A release preparation gets neither (see [Releasing](#releasing)).
   A push alone starts none: turn the PR into a draft and mark it ready to ask again. The
   reviews are informative, not required checks. Their prompts, and the `prompt-review`
   skill, are those merged into `development`, so a PR that changes one is not reviewed

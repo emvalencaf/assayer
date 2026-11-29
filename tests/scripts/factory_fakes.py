@@ -39,6 +39,8 @@ else:
 with (home / "calls.jsonl").open("a") as calls:
     calls.write(json.dumps(call) + "\\n")
 if args[0] != "api":
+    if data.get(" ".join(args[:2])) == "error":
+        sys.exit("gh: Server Error (HTTP 502)")
     sys.exit()
 key = path if method == "GET" else f"{{method}} {{path}}"
 if key not in data:

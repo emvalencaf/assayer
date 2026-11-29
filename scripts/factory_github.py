@@ -18,6 +18,8 @@ BOT = "github-actions[bot]"
 HANDOFF = "<!-- factory-handoff -->"
 # in the body of the factory's pull request: what its merge closes
 DELIVERED = re.compile(r"<!-- factory-delivered tickets=([\d,]*) complete=(\w+) -->")
+# options of git: push with the token of GH_TOKEN, and no credential the checkout may hold
+GH_CREDENTIALS = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 # a comment of GitHub is refused above 65536 characters
 COMMENT_LENGTH = 60000
 

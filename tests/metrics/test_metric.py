@@ -145,3 +145,15 @@ class TestRobustness:
 
         assert outcome.scores == []
         assert outcome.failures[0].metric == "m"
+
+
+class TestDetailedRepetition:
+    def test_trajectory_details_of_the_subject_case_get_its_repetition(self):
+        def fn(trajectory, case):
+            return Detailed(1.0, [Score(name="x", value=1.0, target_id=trajectory.case_id)])
+
+        metric = Metric(name="m", level="trajectory", fn=fn)
+
+        outcome = metric.evaluate(Trajectory(case_id="c1", repetition=1), Case(input="q"))
+
+        assert [s.repetition for s in outcome.scores] == [1, 1]

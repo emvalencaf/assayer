@@ -101,7 +101,15 @@ def _score_list(
             else (f"expected_output must be a list, got {type(expected).__name__}")
         )
         return MetricOutcome(
-            failures=[EvaluationFailure("list_alignment", error, trajectory.case_id, field)]
+            failures=[
+                EvaluationFailure(
+                    "list_alignment",
+                    error,
+                    trajectory.case_id,
+                    field,
+                    repetition=trajectory.repetition,
+                )
+            ]
         )
     if not isinstance(predicted, list):
         predicted = []  # no answer, or not a list: nothing was predicted
@@ -129,7 +137,7 @@ def _score_list(
         outcome.failures.extend(item.failures)
         for score in item.scores:
             grouped[score.field, score.name].append(_within(score, [e, p]))
-    outcome.scores.extend(_mean(group, trajectory.case_id) for group in grouped.values())
+    outcome.scores.extend(_mean(group, trajectory) for group in grouped.values())
     outcome.scores.extend(_list_scores(alignment, len(expected), len(predicted), field, trajectory))
     return outcome
 
@@ -179,7 +187,7 @@ def _within(score: Score, pair: list[int]) -> Score:
     return dataclasses.replace(score, metadata={"alignments": tagged})
 
 
-def _mean(scores: list[Score], case_id: str | None) -> Score:
+def _mean(scores: list[Score], trajectory: Trajectory) -> Score:
     first = scores[0]
     metadata: dict[str, Any] = {"aligned_pairs": len(scores)}
     if first.name in LIST_SCORES:
@@ -189,7 +197,8 @@ def _mean(scores: list[Score], case_id: str | None) -> Score:
         value=sum(s.value for s in scores) / len(scores),
         field=first.field,
         target=first.target,
-        target_id=case_id,
+        target_id=trajectory.case_id,
+        repetition=trajectory.repetition,
         metadata=metadata,
     )
 
@@ -212,6 +221,7 @@ def _list_scores(
             value=value,
             field=field,
             target_id=trajectory.case_id,
+            repetition=trajectory.repetition,
             metadata={"alignment": alignment.as_dict()},
             comment=f"{matched} paired, {len(alignment.unmatched_expected)} missing, "
             f"{len(alignment.unmatched_predicted)} extra",
