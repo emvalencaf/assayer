@@ -1,6 +1,7 @@
 """Deterministic ids, so exporting an Experiment again updates what is there."""
 
 import uuid
+from collections import Counter
 
 from assayer.models import Experiment, Score, Trajectory
 
@@ -36,26 +37,42 @@ def score_ids(experiment: Experiment) -> list[str]:
     """One id per Score of the Experiment, in order.
 
     A Score is identified by its target, metric and Field. A trajectory Score also by its
-    repetition, so its id does not depend on the order or on the other Scores. Other Scores
-    sharing those are told apart by their order among them.
+    repetition (and a step Score its Case, when the Step id repeats in the Experiment), so its
+    id does not depend on the order or on the other Scores. Other Scores sharing those are
+    told apart by their order among them.
     """
-    repeated = {
-        _score_key(s)
-        for s in experiment.scores
-        if s.target == "trajectory" and s.repetition is not None
-    }
+    step_keys = Counter(
+        step_key(t, i) for t in experiment.trajectories for i in range(len(t.steps))
+    )
+
+    def scoped(score: Score) -> tuple | None:
+        """What tells a Score apart from others of its key: its repetition, and for a step
+        whose id repeats in the Experiment, its Case too; None if it has nothing."""
+        if score.target == "trajectory" and score.repetition is not None:
+            return (score.repetition,)
+        if (
+            score.target == "step"
+            and score.case_id is not None
+            and score.repetition is not None
+            and step_keys[score.target_id] > 1
+        ):
+            return (score.case_id, score.repetition)
+        return None
+
+    repeated = {_score_key(s) for s in experiment.scores if scoped(s) is not None}
     seen: dict[tuple, int] = {}
     ids = []
     for score in experiment.scores:
         key = _score_key(score)
-        if score.target == "trajectory" and score.repetition is not None:
-            slot: tuple = (*key, score.repetition)
+        scope = scoped(score)
+        if scope is not None:
+            slot: tuple = (*key, *scope)
             number = seen.get(slot, 0)
-            tail = (score.repetition,) if number == 0 else (score.repetition, "again", number)
+            tail = scope if number == 0 else (*scope, "again", number)
         else:
             slot = (*key, None)
             number = seen.get(slot, 0)
-            marker = ("unrepeated",) if score.target == "trajectory" and key in repeated else ()
+            marker = ("unrepeated",) if key in repeated else ()
             tail = (*marker, number)
         seen[slot] = number + 1
         ids.append(_derive("score", experiment.name, *key, *tail))

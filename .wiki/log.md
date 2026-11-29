@@ -1,6 +1,7 @@
 # Update Log
 
 ## 2026-11-29
+* **Update**: [Domain models](architecture/domain-models.md), [Metric contract](metrics/metric-contract.md) and [Adapters](architecture/adapters.md) record `case_id` on step Scores and failures (#52, #100): step Scores are linked to their Step by Case, repetition and Step id.
 * **Update**: [Domain models](architecture/domain-models.md), [Metric contract](metrics/metric-contract.md) and [Adapters](architecture/adapters.md) record `Score.repetition` and `EvaluationFailure.repetition` (#52, #99): trajectory Scores are linked to their Trajectory by Case and repetition, and the export ids of Scores with a repetition no longer depend on order.
 
 ## 2026-10-17

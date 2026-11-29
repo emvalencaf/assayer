@@ -58,7 +58,7 @@ a `requires` entry that names a field of no Case, Trajectory or Step. It raises
 * `Detailed` (exported from `assayer.metrics`) carries `value` and a list of further `Score`s; `evaluate` returns the metric's own Score first, then the details. A `None` result returns an empty `MetricOutcome`.[^contract-tests]
 * If `fn` raises, the exception message becomes an `EvaluationFailure`.
 * Resolving the `target_id` and checking `requires` run inside the same guard as `fn`, so a wrong subject (for example `None` for a `step` metric) becomes an `EvaluationFailure` instead of an exception.[^contract-tests]
-* The Score's `target_id` is the Step `id` for `step` metrics, the Trajectory `case_id` for `trajectory` metrics, and `None` for `experiment` metrics. A `trajectory` Score or failure also carries the Trajectory's `repetition`, and so does a `Detailed.details` trajectory Score with the subject's `case_id` and no `repetition`.[^contract-tests]
+* The Score's `target_id` is the Step `id` for `step` metrics, the Trajectory `case_id` for `trajectory` metrics, and `None` for `experiment` metrics. A `trajectory` Score or failure also carries the Trajectory's `repetition`, and so does a `Detailed.details` trajectory Score with the subject's `case_id` and no `repetition`. A `step` Score or failure gets the `case_id` and `repetition` of its Step's Trajectory from the Runner, which applies step metrics.[^contract-tests]
 
 # Registry
 

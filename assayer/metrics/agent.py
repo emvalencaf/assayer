@@ -170,7 +170,14 @@ def tool_argument_match(trajectory: Trajectory, case: Case) -> Detailed:
         values.append(value)
         if steps[p].id is not None:
             details.append(
-                Score(name="tool_argument_match", value=value, target="step", target_id=steps[p].id)
+                Score(
+                    name="tool_argument_match",
+                    value=value,
+                    target="step",
+                    target_id=steps[p].id,
+                    repetition=trajectory.repetition,
+                    case_id=trajectory.case_id,
+                )
             )
     return Detailed(_mean(values) if values or not expected else 0.0, details)
 

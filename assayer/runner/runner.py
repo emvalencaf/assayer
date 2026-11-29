@@ -206,9 +206,21 @@ class Runner:
         elif metric.level == "trajectory":
             subjects = pairs
         else:  # "step", the only level left (Metric validates it)
-            subjects = [(step, case) for trajectory, case in pairs for step in trajectory.steps]
+            for trajectory, case in pairs:
+                for step in trajectory.steps:
+                    outcome = metric.evaluate(step, case)
+                    _collect(experiment, _in_trajectory(outcome, trajectory))
+            return
         for subject, case in subjects:
             _collect(experiment, metric.evaluate(subject, case))
+
+
+def _in_trajectory(outcome: MetricOutcome, trajectory: Trajectory) -> MetricOutcome:
+    """Record the Case and repetition of `trajectory` on what a step metric produced."""
+    where = {"case_id": trajectory.case_id, "repetition": trajectory.repetition}
+    outcome.scores = [dataclasses.replace(s, **where) for s in outcome.scores]
+    outcome.failures = [dataclasses.replace(f, **where) for f in outcome.failures]
+    return outcome
 
 
 def _collect(experiment: Experiment, outcome: MetricOutcome) -> None:
