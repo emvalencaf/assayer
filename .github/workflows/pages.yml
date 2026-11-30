@@ -1,0 +1,51 @@
+name: Pages
+
+# Publishes the factory tour (docs/factory-tour/) to GitHub Pages, from master only. Needs
+# Pages enabled in the repository settings with "GitHub Actions" as its source.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - docs/factory-tour/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take only the generated pages
+        run: |
+          mkdir -p _site
+          cp docs/factory-tour/index.html _site/
+          cp -r docs/factory-tour/diagrams _site/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
