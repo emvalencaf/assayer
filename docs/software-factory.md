@@ -297,8 +297,8 @@ Two reviews, each with its own workflow, run and comment: the code review
   `.claude/`, `AGENTS.md`, `CLAUDE.md` and other configuration with the base branch's copies.
   The agent's first step restores the branch's own, since findings can be about them and a
   commit would otherwise revert them. This is an instruction, not a technical barrier.
-- **Running again:** apply the label. "Re-run failed jobs" skips admission, so it neither
-  sets `ai-sdlc:in-progress` nor counts in the queue; only the maintainer's starts a session.
+- **Running again:** apply the label, or re-run all jobs. A session starts only in the
+  attempt that admitted it, so "Re-run failed jobs", which skips admission, starts none.
 - **Triggers next:** CI. No review: the maintainer asks for one by turning the pull request
   into a draft and marking it ready.
 - **Human re-enters:** reads the report, asks for another review or merges.

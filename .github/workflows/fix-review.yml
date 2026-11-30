@@ -25,6 +25,7 @@ jobs:
     outputs:
       admitted: ${{ steps.admit.outputs.admitted }}
       spec: ${{ steps.admit.outputs.spec }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,10 +50,11 @@ jobs:
   session:
     name: Session
     needs: start
-    # a re-run of the failed jobs keeps the admission, so who asks is checked again
+    # a re-run of the failed jobs keeps the outputs of an earlier admission, whose place in
+    # the queue is gone
     if: >-
       needs.start.outputs.admitted == 'true' &&
-      github.triggering_actor == github.repository_owner
+      needs.start.outputs.attempt == github.run_attempt
     # the group of implement-run.yml: one queue, so the two never write a branch at once
     concurrency:
       group: factory-implement

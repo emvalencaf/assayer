@@ -38,10 +38,11 @@ def test_only_a_label_on_a_pull_request_of_this_repository_starts_the_task():
         assert "needs.start.outputs.admitted == 'true'" in caller["jobs"][job]["if"]
 
 
-def test_a_re_run_that_skips_admission_still_needs_the_maintainer():
-    session = workflow("fix-review.yml")["jobs"]["session"]
+def test_the_session_runs_only_in_the_attempt_that_admitted_it():
+    caller = jobs("fix-review.yml")
 
-    assert "github.triggering_actor == github.repository_owner" in session["if"]
+    assert caller["start"]["outputs"]["attempt"] == "${{ github.run_attempt }}"
+    assert "needs.start.outputs.attempt == github.run_attempt" in caller["session"]["if"]
 
 
 def test_the_prompt_undoes_what_the_action_restores_from_the_base_branch():
