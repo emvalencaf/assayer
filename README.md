@@ -20,6 +20,7 @@
     <li>
       <a href="#about-the-project">About The Project</a>
       <ul>
+        <li><a href="#software-factory">Software factory</a></li>
         <li><a href="#features">Features</a></li>
         <li><a href="#core-abstractions">Core Abstractions</a></li>
         <li><a href="#non-goals">Non-Goals</a></li>
@@ -61,6 +62,19 @@ A `Runner` runs your target over a `Dataset` of `Case`s, keeps what it did as
 (LLM-as-Judge), into an `Experiment`. Token costs are tracked per run, and an
 Experiment can be exported to LangSmith with `LangSmithAdapter` and to Langfuse with
 `LangfuseAdapter`.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Software factory
+
+Assayer is built by a software factory on GitHub Actions: human-directed, AI-executed,
+evidence-verified. The
+[factory tour](https://emvalencaf.github.io/assayer/) shows, with diagrams, how an idea
+becomes a release and who decides what.
+
+<a href="https://emvalencaf.github.io/assayer/">
+  <img src="https://raw.githubusercontent.com/emvalencaf/assayer/master/docs/factory-tour/thesis.png" alt="The factory loop: a human specifies and authorizes, an agent implements, CI checks, an agent reviews and a human merges" width="640">
+</a>
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

@@ -11,7 +11,6 @@ ticket is left; without tickets, only when the run delivered the whole of it.
 
 import argparse
 import os
-import re
 
 import factory_github as github
 
@@ -30,12 +29,11 @@ def main():
     parser.add_argument("--branch", required=True)
     args = parser.parse_args()
 
-    branch = re.fullmatch(github.branch_of(r"(\d+)"), args.branch)
+    spec = github.spec_of(args.branch)
     found = github.read_delivered(os.environ.get("PR_BODY", ""))
-    if not branch or not found:
+    if not spec or not found:
         print("factory_close: not a pull request of the factory")
         return
-    spec = int(branch[1])
     delivered, complete = found
 
     tickets = github.sub_issues(args.repo, spec)

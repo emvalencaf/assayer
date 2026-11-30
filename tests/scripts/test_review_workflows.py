@@ -65,6 +65,15 @@ def test_the_two_reviews_have_the_same_access_conditions():
     assert access("prompt") == access("code")
 
 
+@pytest.mark.parametrize("review", WORKFLOWS)
+def test_only_a_pull_request_of_the_factory_is_reviewed(review, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    branch_of = runpy.run_path(str(ROOT / "scripts" / "factory_github.py"))["branch_of"]
+    prefix = branch_of(7).removesuffix("7")
+
+    assert job(review)["if"].endswith(f" && startsWith(github.head_ref, '{prefix}')")
+
+
 @pytest.mark.parametrize(
     "review, tools", [("code", "Read,Grep,Glob,Agent"), ("prompt", "Read,Grep,Glob")]
 )
@@ -222,9 +231,14 @@ def test_only_the_agent_steps_get_the_subscription_token():
         ("prompt-review.yml", "prompt-review"),
         ("implement-session.yml", "agent"),
         ("document.yml", "agent"),
+        ("fix-review-session.yml", "agent"),
     )
-    # the launcher and the workflow it calls pass every secret on to the session
-    passed_on = (("implement.yml", "implement"), ("implement-run.yml", "session"))
+    # the launcher and the workflows that call a session pass every secret on to it
+    passed_on = (
+        ("implement.yml", "implement"),
+        ("implement-run.yml", "session"),
+        ("fix-review.yml", "session"),
+    )
     assert uses == {
         (name, "jobs", job_id, "steps", "agent", "with", "claude_code_oauth_token")
         for name, job_id in agents

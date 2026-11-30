@@ -16,16 +16,18 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 
 ## Factory labels
 
-These hand a spec to the software factory. They are separate from the triage roles above.
+These hand a spec, or a pull request of the factory, to the software factory.
+They are separate from the triage roles above.
 
 | Label                  | Meaning                                         | Applied by                  |
 | ---------------------- | ----------------------------------------------- | --------------------------- |
 | `spec`                 | The issue is a spec, with or without sub-issues | `/to-spec` or the maintainer |
 | `ai-sdlc:implement`    | The factory may implement this spec             | The maintainer only         |
-| `ai-sdlc:in-progress`  | The factory has taken it: do not start work on this spec | The factory workflow |
+| `ai-sdlc:fix-review`   | The factory may fix the review findings of this pull request | The maintainer only |
+| `ai-sdlc:in-progress`  | The factory has taken it: do not start work on this spec or pull request | The factory workflow |
 
 Never apply or remove an `ai-sdlc:*` label. When a spec looks ready for the factory,
-say so and let the maintainer label it.
+say so and let the maintainer label it. The same goes for a reviewed pull request.
 
 Why only the maintainer may apply them, what the factory does with them and what is left
 before it runs are in

@@ -52,8 +52,8 @@ waits for an approval.
    `uv.lock` and move `Unreleased` in [CHANGELOG.md](CHANGELOG.md) under the new version.
 2. Open a PR from it into `development`. This release preparation may change only
    `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `README.md` and `.wiki/`: it gets CI and the
-   documentation task, and neither the code review nor the prompt review. With any other file
-   it is an ordinary PR, reviewed as usual, with no documentation.
+   documentation task. With any other file it is an ordinary PR, with no documentation. Neither
+   gets the code review or the prompt review, which run only on the software factory's PRs.
 3. Mark it ready and wait for the documentation commit, which updates `.wiki/` and `README.md`
    (a run with nothing to document commits nothing). Read it and merge. Until the PR of the
    next step is merged, merge nothing else into `development`; this is a convention that
@@ -162,23 +162,28 @@ Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 - Target `development` (or `master` only when releasing from `development`).
 - Agents open pull requests as draft (`gh pr create --draft`) and run `gh pr ready` once
   the work is complete (for a spec: all tickets merged and the review findings fixed),
-  because marking it ready is what starts the automated review. A Claude Code hook
+  because a ready pull request tells the maintainer that it can be merged. A Claude Code hook
   (`scripts/require_draft_pr.py`, registered in `.claude/settings.json`) denies a
   non-draft `gh pr create`; it does not cover `gh api`, the web UI or a command nested in
   `bash -c` or `eval`, and does nothing in CI.
 - The software factory is the exception: it marks its pull request ready once no ticket is
   left and CI is green, so that the review starts. Fix the findings before merging it.
-- A PR from the maintainer into `development` gets automated review comments when it is
-  opened ready, marked ready or reopened: a code review for code, configuration and
+- Only the software factory's PRs (`feat/factory-spec-<number>` into `development`) get
+  automated review comments, when opened ready, marked ready or reopened: a code review for code, configuration and
   `docs/adr/` (`.github/workflows/review.yml`), and a prompt review for agent
   instructions and the repository's own skills (`.github/workflows/prompt-review.yml`).
-  A release preparation gets neither (see [Releasing](#releasing)).
+  Every other PR is reviewed in the local session that wrote it: run `code-review`, and
+  `prompt-review` for prompt changes, before marking it ready.
   A push alone starts none: turn the PR into a draft and mark it ready to ask again. The
   reviews are informative, not required checks. Their prompts, and the `prompt-review`
   skill, are those merged into `development`, so a PR that changes one is not reviewed
   with its own version. Cite the issue the PR implements: it is the spec the reviews use.
   Which files each one reads, agent limits and transcripts are described in
   [docs/software-factory.md](docs/software-factory.md).
+- The maintainer may have the factory fix those findings: comment on the pull request to
+  refuse one or to ask for more, then apply `ai-sdlc:fix-review`. Do not push to the branch
+  while that run holds `ai-sdlc:in-progress`, or it publishes nothing
+  ([how it works](docs/software-factory.md#fix-review)).
 - Title follows the commit title format; description explains why and what.
 - Follow [CODE_STANDARDS.md](CODE_STANDARDS.md).
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) under `Unreleased`.
