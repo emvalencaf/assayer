@@ -1,6 +1,10 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """Build the factory tour: index.html and one standalone file per diagram in diagrams/.
 
-Run from the repository root: python3 docs/factory-tour/build.py
+Run from the repository root: uv run docs/factory-tour/build.py
 The playback script is copied from the diagram-design motion template, verbatim.
 thesis.png, used by the README, is a screenshot of the thesis diagram with reduced motion.
 """
@@ -14,9 +18,10 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent
-ICONS = json.loads((HERE / "icons.json").read_text())
+ICONS = json.loads((HERE / "icons.json").read_text(encoding="utf-8"))
 TEMPLATE = ROOT / ".agents/skills/diagram-design/assets/template-motion.html"
 REPO = "https://github.com/emvalencaf/assayer"
+LOOP_X, LOOP_Y = 520, 340
 REFERENCE = "4e9f723"
 DATE = "2026-11-29"
 
@@ -104,7 +109,8 @@ def svg(slug, title, desc, height, body):
 
 def thesis():
     slug = "00-thesis"
-    cx, cy, r, w, h, hub_w, hub_h = 520, 340, 240, 184, 72, 200, 104
+    cx, cy = LOOP_X, LOOP_Y
+    r, w, h, hub_w, hub_h = 240, 184, 72, 200, 104
     stations = [
         ("Specify", "spec issue", "human", "file-description"),
         ("Authorize", "ai-sdlc:implement", "human", "tag"),
@@ -219,8 +225,8 @@ def lifecycle():
     body += arrow(s, "M470 268 V360 H618")
     body += arrow(s, "M698 324 V268")
     body += arrow(s, "M698 196 V140")
-    body += arrow(s, "M778 104 H800 V232 H846")
-    body += arrow(s, "M926 196 V140")
+    body += arrow(s, "M778 104 H800 V232 H846", dashed=True)
+    body += arrow(s, "M926 196 V140", dashed=True)
     body += arrow(s, "M1006 104 H1024 V360 H1006")
     body += arrow(s, "M926 396 V440 H138 V104 H162", "MANUAL RETRO", (532, 431), True)
     body += node(162, 68, "Shape spec", "grill or triage", "human", "messages", 1)
@@ -229,7 +235,7 @@ def lifecycle():
     body += node(618, 324, "Run CI", "on the pull request", "evidence", "checks", 4)
     body += node(618, 196, "Review diff", "advisory comments", "agent", "eye-code", 5)
     body += node(618, 68, "Merge", "maintainer decides", "human", "git-merge", 6)
-    body += node(846, 196, "Update docs", "wiki and README", "agent", "book", 7)
+    body += node(846, 196, "Update docs", "on a release PR", "agent", "book", 7)
     body += node(846, 68, "Approve upload", "pypi environment", "human", "user", 7)
     body += node(846, 324, "Tag + release", "after PyPI accepts", "evidence", "package", 8)
     return svg(
@@ -300,10 +306,10 @@ def discovery():
     body += arrow(s, "M106 96 V220 H300", "TOO BIG", (230, 211))
     body += arrow(s, "M188 380 H300")
     body += arrow(s, "M382 344 V256", "TOO BIG", (420, 304))
-    body += arrow(s, "M382 184 V96", "MAP TICKETS", (428, 144))
-    body += arrow(s, "M464 60 H576")
-    body += arrow(s, "M464 80 H520 V220 H576", "NEW TERMS", (558, 144))
-    body += arrow(s, "M740 60 H852")
+    body += arrow(s, "M464 60 H576", "NEW TERMS", (520, 51))
+    body += arrow(s, "M464 80 H520 V204 H576")
+    body += arrow(s, "M464 236 H576", "MAP IS CLEAR", (520, 254))
+    body += arrow(s, "M740 220 H800 V60 H852")
     body += arrow(s, "M464 380 H934 V96", "AGENT BRIEF", (700, 371))
     rows = [
         (24, 24, "New idea", "not in the backlog", "human", "bulb", 1),
@@ -311,8 +317,8 @@ def discovery():
         (300, 344, "Triage", "/triage, may grill", "human", "inbox", 2),
         (300, 184, "Wayfinder", "/wayfinder: a map", "human", "map", 3),
         (300, 24, "Grill with docs", "/grill-with-docs", "human", "messages", 4),
-        (576, 184, "Glossary + ADRs", "shared language", "record", "book", 5),
-        (576, 24, "Spec + tickets", "/to-spec /to-tickets", "agent", "ticket", 6),
+        (576, 24, "Glossary + ADRs", "shared language", "record", "book", 5),
+        (576, 184, "Spec + tickets", "/to-spec /to-tickets", "agent", "ticket", 6),
         (852, 24, "Authorize", "ai-sdlc:implement", "human", "tag", 7),
     ]
     for x, y, name, sub, role, ic, step in rows:
@@ -321,7 +327,7 @@ def discovery():
         s,
         "Where does a piece of work start?",
         "A new idea goes to a grilling session, or to a wayfinder map when it is too big; a "
-        "backlog issue goes to triage; all paths end with the maintainer's label.",
+        "backlog issue goes to triage; work handed to the factory takes the maintainer's label.",
         440,
         body,
     )
@@ -373,28 +379,30 @@ def sequence():
 
 def states():
     s = "04-verify"
-    body = arrow(s, "M188 60 H300", "MARK READY", (244, 51))
-    body += arrow(s, "M464 60 H576", "AGENT REVIEW", (520, 51))
-    body += arrow(s, "M658 96 V200")
-    body += arrow(s, "M740 220 H852", "FIX LABEL", (796, 211))
-    body += arrow(s, "M852 252 H740", "PUSH + REPORT", (796, 270))
-    body += arrow(s, "M576 236 H106 V96", "BACK TO DRAFT", (340, 227))
-    body += arrow(s, "M658 272 V376", "SATISFIED", (700, 328))
+    body = arrow(s, "M188 60 H300")
+    body += arrow(s, "M464 60 H576", "GREEN", (520, 51))
+    body += arrow(s, "M740 60 H852", "AGENT REVIEW", (796, 51))
+    body += arrow(s, "M934 96 V200")
+    body += arrow(s, "M852 220 H740", "FIX LABEL", (796, 211))
+    body += arrow(s, "M740 252 H852", "PUSH + REPORT", (796, 270))
+    body += arrow(s, "M880 272 V336 H106 V96", "BACK TO DRAFT", (340, 327))
+    body += arrow(s, "M960 272 V376", "SATISFIED", (998, 328))
     rows = [
-        (24, 24, "Draft", "not up for review", "agent", "git-pull-request-draft", 1),
-        (300, 24, "Ready", "CI is required", "evidence", "git-pull-request", 2),
-        (576, 24, "Reviewed", "agents comment", "agent", "eye-code", 3),
-        (576, 200, "Human decides", "reads, comments", "human", "user", 4),
-        (852, 200, "Fix run", "does what is asked", "agent", "tool", 5),
-        (576, 376, "Merged", "maintainer merges", "human", "git-merge", 6),
+        (24, 24, "Draft", "not up for review", "record", "git-pull-request-draft", 1),
+        (300, 24, "CI checks", "required to merge", "evidence", "checks", 2),
+        (576, 24, "Ready", "up for review", "record", "git-pull-request", 3),
+        (852, 24, "Reviewed", "agents comment", "agent", "eye-code", 4),
+        (852, 200, "Human decides", "reads, comments", "human", "user", 5),
+        (576, 200, "Fix run", "does what is asked", "agent", "tool", 6),
+        (852, 376, "Merged", "maintainer merges", "human", "git-merge", 7),
     ]
     for x, y, name, sub, role, ic, step in rows:
         body += node(x, y, name, sub, role, ic, step, w=164)
     return svg(
         s,
         "Who decides when the work is done?",
-        "After the agent review the human comments and may start a fix run, or sends the pull "
-        "request back to draft for another round, until satisfied enough to merge.",
+        "A pull request passes CI, is marked ready and reviewed by agents; the human then may "
+        "start a fix run or send it back to draft, as often as needed, before merging.",
         472,
         body,
     )
@@ -489,8 +497,10 @@ CHAPTERS = [
         "figure": lifecycle,
         "steps": 8,
         "details": "Manual work is the default: the factory runs only on the maintainer's actions. "
-        "The retrospective is a manual session. Assayer is a library, so the cycle ends at the "
-        "release; there is no running service to operate.",
+        "Dashed arrows are steps taken later by the maintainer: a release starts with a release "
+        "preparation pull request, which gets the documentation task, and goes through a merge "
+        "into master, tests and a build before the approval. The retrospective is a manual "
+        "session. Assayer is a library, so the cycle ends at the release.",
         "example": f"Follow one real spec: {link('issues/52', '#52')} → "
         f"{link('pull/103', 'pull request #103')} → {link('releases/tag/v0.2.0', 'v0.2.0')}.",
     },
@@ -505,10 +515,13 @@ CHAPTERS = [
         "steps": 7,
         "details": "Proactive work, a feature not yet in the backlog, starts with "
         "<code>/grill-with-docs</code>, or with <code>/wayfinder</code> when the way there is not "
-        "visible: its map holds grilling, research, prototype and manual tasks. An issue already "
-        "in the backlog goes through <code>/triage</code>, which may grill it, move it to a map "
-        "or write the agent brief. Spec and tickets are not always needed. These skills come "
-        "from <code>mattpocock/skills</code>.",
+        "visible: its map holds grilling, research, prototype and manual tickets, and is done when "
+        "nothing is left to decide. An issue already in the backlog goes through "
+        "<code>/triage</code>, which may grill it or write the agent brief; the maintainer may "
+        "decide it needs a map instead. Manual work is the default. The factory takes only an "
+        "issue labelled <code>spec</code> and <code>ready-for-agent</code> to which the "
+        "maintainer adds <code>ai-sdlc:implement</code>. Spec and tickets are not always "
+        "needed. These skills come from <code>mattpocock/skills</code>.",
         "example": f"{link('issues/52', '#52')} came in through triage and was split into "
         f"{link('issues/99', '#99')} and {link('issues/100', '#100')}.",
     },
@@ -545,19 +558,20 @@ CHAPTERS = [
         "lede": "CI is required and agent reviews advise. The human steers the loop, as many "
         "rounds as it takes, and ends it by merging.",
         "figure": states,
-        "steps": 6,
-        "details": "The factory marks the pull request ready when the agent finished, no ticket "
-        "is left and CI is green. The maintainer comments to ask for changes or to refuse a "
-        "finding, then applies <code>ai-sdlc:fix-review</code>, or fixes by hand or in a local "
-        "session. A fix run starts CI but no review: for another one, the maintainer turns the "
-        "pull request into a draft and marks it ready.",
-        "example": f"On {link('pull/103', '#103')} the findings were fixed in a local session.",
+        "steps": 7,
+        "details": "The factory marks the pull request ready when the agent finished, no ticket is left "
+        "and CI is green; with a red CI it stays a draft and cannot be merged. After sending it "
+        "back to draft, the maintainer marks it ready again. The maintainer comments to ask for "
+        "changes or to refuse a finding, then applies <code>ai-sdlc:fix-review</code>, or fixes "
+        "by hand or in a local session. A fix run starts CI but no review.",
+        "example": f"On {link('pull/103', '#103')} the findings were fixed in a local session, not by a fix run.",
     },
     {
         "slug": "05-release",
         "eyebrow": "05 · Release",
         "title": "Who can ship?",
-        "lede": "Merging to master prepares a release; the maintainer's approval publishes it.",
+        "lede": "A merge into master releases only a version that has no tag yet, and the "
+        "maintainer's approval publishes it.",
         "figure": release,
         "steps": 8,
         "details": "The documentation agent has no shell and writes only <code>.wiki/</code> and "
@@ -623,7 +637,7 @@ svg.diagram {{ display: block; width: 100%; min-width: 1040px; }}
 .motion-ready[data-frame="end"] [data-motion-item],
 .motion-ready[data-frame="start"] [data-motion-item],
 .motion-ready[data-frame="static"] [data-motion-item] {{ opacity: 1; }}
-.token {{ transform-origin: 520px 340px; animation: orbit 12s linear infinite; }}
+.token {{ transform-origin: {LOOP_X}px {LOOP_Y}px; animation: orbit 12s linear infinite; }}
 @keyframes orbit {{ to {{ transform: rotate(360deg); }} }}
 [data-motion-controls] {{ display: none; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }}
 .motion-ready [data-motion-controls] {{ display: flex; }}
@@ -703,7 +717,10 @@ def section(chapter, standalone):
 def page(title, body, scripted):
     script = ""
     if scripted:
-        found = re.search(r"<script data-diagram-controls>.*?</script>", TEMPLATE.read_text(), re.S)
+        template = TEMPLATE.read_text(encoding="utf-8")
+        found = re.search(r"<script data-diagram-controls>.*?</script>", template, re.S)
+        if not found:
+            raise SystemExit(f"no <script data-diagram-controls> in {TEMPLATE}")
         script = found.group(0)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -725,13 +742,13 @@ def page(title, body, scripted):
 """
 
 
-def main():
-    diagrams = HERE / "diagrams"
+def main(out=HERE):
+    diagrams = out / "diagrams"
     diagrams.mkdir(exist_ok=True)
     for chapter in CHAPTERS:
         scripted = chapter.get("mode", "step") == "step"
         html = page(chapter["title"], section(chapter, True), scripted)
-        (diagrams / f"{chapter['slug']}.html").write_text(html)
+        (diagrams / f"{chapter['slug']}.html").write_text(html, encoding="utf-8")
     header = """<header>
 <p class="eyebrow">Assayer · Factory tour</p>
 <h1>Human-directed, AI-executed, evidence-verified</h1>
@@ -742,7 +759,7 @@ def main():
         f'<a href="{REPO}/commit/{REFERENCE}">{REFERENCE}</a>.</footer>'
     )
     body = "\n".join([header, *(section(c, False) for c in CHAPTERS), CREDITS, footer])
-    (HERE / "index.html").write_text(page("Assayer factory tour", body, True))
+    (out / "index.html").write_text(page("Assayer factory tour", body, True), encoding="utf-8")
 
 
 if __name__ == "__main__":
