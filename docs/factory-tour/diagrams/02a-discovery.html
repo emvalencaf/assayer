@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Where does a piece of work start?</title>
+<!-- Icons: Tabler Icons v3.54.0, MIT License, Copyright (c) 2020-2026 Paweł Kuna -->
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; padding: 48px 24px; background: #1a1b26; color: #c0caf5; font-family: Geist, system-ui, sans-serif; }
+.wrap { max-width: 1040px; margin: 0 auto; }
+section { min-width: 0; margin: 0 0 96px; }
+a { color: #7aa2f7; }
+header { margin: 0 0 72px; }
+header h1 { margin: 0 0 12px; font: 600 32px/1.25 'JetBrains Mono', ui-monospace, monospace; }
+.eyebrow { margin: 0 0 8px; color: #828bb8; font: 500 12px/1.4 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .18em; text-transform: uppercase; }
+h2 { margin: 0 0 8px; font: 600 24px/1.3 'JetBrains Mono', ui-monospace, monospace; }
+h3 { font: 600 15px/1.4 'JetBrains Mono', ui-monospace, monospace; }
+p, li { color: #a9b1d6; line-height: 1.7; }
+.diagram-container { overflow-x: auto; }
+svg.diagram { display: block; width: 100%; min-width: 1040px; }
+.motion-ready [data-motion-item] { opacity: .12; transition: opacity 480ms cubic-bezier(.2,.8,.2,1); }
+.motion-ready [data-motion-item].is-visible,
+.motion-ready[data-frame="end"] [data-motion-item],
+.motion-ready[data-frame="start"] [data-motion-item],
+.motion-ready[data-frame="static"] [data-motion-item] { opacity: 1; }
+.token { transform-origin: 520px 340px; animation: orbit 12s linear infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+[data-motion-controls] { display: none; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.motion-ready [data-motion-controls] { display: flex; }
+[data-motion-controls][hidden] { display: none !important; }
+[data-motion-controls] button { min-width: 44px; min-height: 44px; padding: 8px 14px; border: 1px solid #414868; border-radius: 6px; background: #1f2335; color: #c0caf5; font: 500 12px/1 'JetBrains Mono', ui-monospace, monospace; cursor: pointer; }
+[data-motion-controls] button:disabled { opacity: .45; cursor: not-allowed; }
+.keyboard-help, [data-motion-status-visible] { color: #828bb8; font: 500 11px/1.4 'JetBrains Mono', ui-monospace, monospace; }
+[data-motion-status-visible] { margin-left: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+.pause { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #a9b1d6; font: 500 12px/1 'JetBrains Mono', ui-monospace, monospace; cursor: pointer; }
+section:has(.pause input:checked) .token { animation-play-state: paused; }
+details { margin-top: 16px; padding: 12px 16px; border: 1px solid #414868; border-radius: 8px; color: #a9b1d6; font-size: 14px; line-height: 1.7; }
+summary { cursor: pointer; color: #c0caf5; font: 500 13px/1.6 'JetBrains Mono', ui-monospace, monospace; }
+footer { color: #828bb8; font: 500 12px/1.7 'JetBrains Mono', ui-monospace, monospace; }
+:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 2px; }
+html[data-motion="static"] [data-motion-controls], html[data-motion="static"] [data-motion-decorative],
+html[data-motion="static"] .pause { display: none !important; }
+html[data-motion="static"] [data-motion-item] { opacity: 1 !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .001ms !important; }
+  [data-motion-item] { opacity: 1 !important; }
+  [data-motion-decorative], [data-motion-controls], .pause { display: none !important; }
+  .token { animation: none; }
+}
+@media print {
+  [data-motion-decorative], [data-motion-controls], .pause { display: none !important; }
+  [data-motion-item] { opacity: 1 !important; }
+  .diagram-container { overflow: visible; }
+  svg.diagram { min-width: 0; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+<section id="02a-discovery" data-motion-root data-motion-mode="step" data-step-count="7" data-step-current="7" data-frame="static">
+<p class="eyebrow">02 · Discover</p>
+<h1>Where does a piece of work start?</h1>
+<p>Discovery is engineering work: the developer makes the technical decisions and, assisted by AI, finds the project's ubiquitous language, so that everyone means the same thing when it is built.</p>
+<div class="diagram-container">
+<svg class="diagram" viewBox="0 0 1040 504" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="02a-discovery-title 02a-discovery-desc">
+<title id="02a-discovery-title">Where does a piece of work start?</title>
+<desc id="02a-discovery-desc">A new idea goes to a grilling session, or to a wayfinder map when it is too big; a backlog issue goes to triage; all paths end with the maintainer&#x27;s label.</desc>
+<defs><marker id="02a-discovery-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#a9b1d6"/></marker></defs>
+<rect width="1040" height="504" fill="#1a1b26"/>
+<path d="M188 60 H300" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><rect x="207.0" y="41" width="74" height="14" fill="#1a1b26"/><text x="244" y="51" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="middle">ONE SESSION</text><path d="M106 96 V220 H300" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><rect x="205.0" y="201" width="50" height="14" fill="#1a1b26"/><text x="230" y="211" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="middle">TOO BIG</text><path d="M188 380 H300" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><path d="M382 344 V256" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><rect x="395.0" y="294" width="50" height="14" fill="#1a1b26"/><text x="420" y="304" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="middle">TOO BIG</text><path d="M382 184 V96" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><rect x="391.0" y="134" width="74" height="14" fill="#1a1b26"/><text x="428" y="144" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="middle">MAP TICKETS</text><path d="M464 60 H576" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><path d="M464 80 H520 V220 H576" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><rect x="527.0" y="134" width="62" height="14" fill="#1a1b26"/><text x="558" y="144" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="middle">NEW TERMS</text><path d="M740 60 H852" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><path d="M464 380 H934 V96" fill="none" stroke="#a9b1d6" stroke-width="1.2" marker-end="url(#02a-discovery-arrow)"/><rect x="663.0" y="361" width="74" height="14" fill="#1a1b26"/><text x="700" y="371" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="middle">AGENT BRIEF</text><g data-motion-item data-step="1" aria-label="Step 1: New idea, human"><rect x="24" y="24" width="164" height="72" rx="8" fill="#1f2335" stroke="#ff9e64" stroke-width="1.5"/><g aria-hidden="true" transform="translate(32,36)" fill="none" stroke="#ff9e64" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7"/><path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17l4.6 0"/></g><text x="64" y="53" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">New idea</text><text x="36" y="73" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">not in the backlog</text><text x="36" y="88" fill="#ff9e64" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">HUMAN</text></g><g data-motion-item data-step="1" aria-label="Step 1: Backlog issue, human"><rect x="24" y="344" width="164" height="72" rx="8" fill="#1f2335" stroke="#ff9e64" stroke-width="1.5"/><g aria-hidden="true" transform="translate(32,356)" fill="none" stroke="#ff9e64" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h.01"/><path d="M4 6h.01"/><path d="M4 18h.01"/><path d="M8 18h2"/><path d="M8 12h2"/><path d="M8 6h2"/><path d="M14 6h6"/><path d="M14 12h6"/><path d="M14 18h6"/></g><text x="64" y="373" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">Backlog issue</text><text x="36" y="393" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">not ready yet</text><text x="36" y="408" fill="#ff9e64" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">HUMAN</text></g><g data-motion-item data-step="2" aria-label="Step 2: Triage, human"><rect x="300" y="344" width="164" height="72" rx="8" fill="#1f2335" stroke="#ff9e64" stroke-width="1.5"/><g aria-hidden="true" transform="translate(308,356)" fill="none" stroke="#ff9e64" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12"/><path d="M4 13h3l3 3h4l3 -3h3"/></g><text x="340" y="373" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">Triage</text><text x="312" y="393" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">/triage, may grill</text><text x="312" y="408" fill="#ff9e64" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">HUMAN</text></g><g data-motion-item data-step="3" aria-label="Step 3: Wayfinder, human"><rect x="300" y="184" width="164" height="72" rx="8" fill="#1f2335" stroke="#ff9e64" stroke-width="1.5"/><g aria-hidden="true" transform="translate(308,196)" fill="none" stroke="#ff9e64" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13"/><path d="M9 4v13"/><path d="M15 7v13"/></g><text x="340" y="213" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">Wayfinder</text><text x="312" y="233" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">/wayfinder: a map</text><text x="312" y="248" fill="#ff9e64" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">HUMAN</text></g><g data-motion-item data-step="4" aria-label="Step 4: Grill with docs, human"><rect x="300" y="24" width="164" height="72" rx="8" fill="#1f2335" stroke="#ff9e64" stroke-width="1.5"/><g aria-hidden="true" transform="translate(308,36)" fill="none" stroke="#ff9e64" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14l-3 -3h-7a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1h9a1 1 0 0 1 1 1v10"/><path d="M14 15v2a1 1 0 0 1 -1 1h-7l-3 3v-10a1 1 0 0 1 1 -1h2"/></g><text x="340" y="53" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">Grill with docs</text><text x="312" y="73" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">/grill-with-docs</text><text x="312" y="88" fill="#ff9e64" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">HUMAN</text></g><g data-motion-item data-step="5" aria-label="Step 5: Glossary + ADRs, artifact"><rect x="576" y="184" width="164" height="72" rx="8" fill="#1f2335" stroke="#828bb8" stroke-width="1.5"/><g aria-hidden="true" transform="translate(584,196)" fill="none" stroke="#828bb8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></g><text x="616" y="213" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">Glossary + ADRs</text><text x="588" y="233" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">shared language</text><text x="588" y="248" fill="#828bb8" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">ARTIFACT</text></g><g data-motion-item data-step="6" aria-label="Step 6: Spec + tickets, ai agent"><rect x="576" y="24" width="164" height="72" rx="8" fill="#1f2335" stroke="#bb9af7" stroke-width="1.5"/><g aria-hidden="true" transform="translate(584,36)" fill="none" stroke="#bb9af7" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l0 2"/><path d="M15 11l0 2"/><path d="M15 17l0 2"/><path d="M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 0 0 -4v-3a2 2 0 0 1 2 -2"/></g><text x="616" y="53" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">Spec + tickets</text><text x="588" y="73" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">/to-spec /to-tickets</text><text x="588" y="88" fill="#bb9af7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">AI AGENT</text></g><g data-motion-item data-step="7" aria-label="Step 7: Authorize, human"><rect x="852" y="24" width="164" height="72" rx="8" fill="#1f2335" stroke="#ff9e64" stroke-width="1.5"/><g aria-hidden="true" transform="translate(860,36)" fill="none" stroke="#ff9e64" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3"/></g><text x="892" y="53" fill="#c0caf5" font-family="Geist, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">Authorize</text><text x="864" y="73" fill="#a9b1d6" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10" font-weight="400" text-anchor="start">ai-sdlc:implement</text><text x="864" y="88" fill="#ff9e64" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="9" font-weight="600" text-anchor="start" letter-spacing="1.5">HUMAN</text></g>
+<line x1="24" y1="440" x2="1016" y2="440" stroke="#414868"/><g aria-hidden="true" transform="translate(277,456)" fill="none" stroke="#ff9e64" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/></g><text x="309" y="473" fill="#ff9e64" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="600" text-anchor="start">Human-directed</text><g aria-hidden="true" transform="translate(448,456)" fill="none" stroke="#bb9af7" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -4"/><path d="M12 2v2"/><path d="M9 12v9"/><path d="M15 12v9"/><path d="M5 16l4 -2"/><path d="M15 14l4 2"/><path d="M9 18h6"/><path d="M10 8v.01"/><path d="M14 8v.01"/></g><text x="480" y="473" fill="#bb9af7" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="600" text-anchor="start">AI-executed</text><g aria-hidden="true" transform="translate(598,456)" fill="none" stroke="#828bb8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M9 17h6"/><path d="M9 13h6"/></g><text x="630" y="473" fill="#828bb8" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="600" text-anchor="start">Artifact: a record</text>
+</svg>
+</div>
+<div data-motion-controls role="group" aria-label="Diagram playback controls">
+<button type="button" data-motion-action="prev">Previous</button>
+<button type="button" data-motion-action="play" aria-pressed="false">Play</button>
+<button type="button" data-motion-action="pause" aria-pressed="true">Pause</button>
+<button type="button" data-motion-action="next">Next</button>
+<button type="button" data-motion-action="replay">Replay</button>
+<span class="keyboard-help">←/→ step · Space play/pause · R replay</span>
+<span data-motion-status-visible aria-hidden="true">Step <span data-motion-step-label>7</span> of 7</span>
+</div>
+<p class="sr-only" data-motion-status role="status" aria-live="polite" aria-atomic="true"></p>
+<noscript><p>Playback needs JavaScript. The complete diagram is shown above.</p></noscript>
+<details><summary>Details</summary>Proactive work, a feature not yet in the backlog, starts with <code>/grill-with-docs</code>, or with <code>/wayfinder</code> when the way there is not visible: its map holds grilling, research, prototype and manual tasks. An issue already in the backlog goes through <code>/triage</code>, which may grill it, move it to a map or write the agent brief. Spec and tickets are not always needed. These skills come from <code>mattpocock/skills</code>.</details>
+
+</section>
+</main>
+<script data-diagram-controls>
+    (() => {
+      const params = new URLSearchParams(location.search);
+      const staticOverride = params.get('motion') === 'static' || document.documentElement.dataset.motion === 'static';
+      const requestedStep = params.get('step');
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+      document.fonts.ready.then(() => { document.documentElement.dataset.fontsReady = 'true'; });
+
+      document.querySelectorAll('[data-motion-root]').forEach((root) => {
+        const count = Number(root.dataset.stepCount);
+        const hold = parseFloat(getComputedStyle(root).getPropertyValue('--motion-hold')) || 720;
+        const parsedStep = requestedStep !== null && /^\d+$/.test(requestedStep) ? Number(requestedStep) : null;
+        const exactStep = params.get('motion') === 'step' && Number.isSafeInteger(parsedStep) && parsedStep >= 0 && parsedStep <= count ? parsedStep : null;
+        const items = [...root.querySelectorAll('[data-motion-item]')];
+        const labels = Array.from({ length: count + 1 }, (_, index) => index === 0
+          ? 'Ready'
+          : items.filter((item) => !item.hasAttribute('data-motion-decorative') && Number(item.dataset.step) === index)
+              .map((item) => item.getAttribute('aria-label')).join('; '));
+        const controls = root.querySelector('[data-motion-controls]');
+        const status = root.querySelector('[data-motion-status]');
+        const visibleStep = root.querySelector('[data-motion-step-label]');
+        let step = count;
+        let timer = 0;
+        let playing = false;
+        let stepBeforeReduce = 0;
+        let resumeAfterReduce = root.dataset.motionMode === 'reveal';
+
+        const buttons = (action) => controls.querySelector(`[data-motion-action="${action}"]`);
+        const clearClock = () => { window.clearTimeout(timer); timer = 0; };
+        const announce = () => { status.textContent = `Step ${step} of ${count}: ${labels[step] || 'Complete'}`; };
+        const setControlsAvailable = (available) => {
+          controls.hidden = !available;
+          controls.setAttribute('aria-hidden', String(!available));
+          controls.dataset.playbackDisabled = String(!available);
+          controls.querySelectorAll('button').forEach((control) => { control.disabled = !available; });
+        };
+
+        function render(next, userInitiated = false) {
+          step = Math.max(0, Math.min(count, next));
+          root.dataset.stepCurrent = String(step);
+          root.dataset.frame = step === count ? 'end' : step === 0 ? 'start' : 'step';
+          items.forEach((item) => {
+            const itemStep = Number(item.dataset.step);
+            item.classList.toggle('is-visible', itemStep <= step);
+            item.classList.toggle('is-current', itemStep === step);
+          });
+          if (visibleStep) visibleStep.textContent = String(step);
+          const unavailable = controls.dataset.playbackDisabled === 'true';
+          buttons('prev').disabled = unavailable || step === 0;
+          buttons('next').disabled = unavailable || step === count;
+          if (userInitiated) announce();
+        }
+
+        function pause(userInitiated = false) {
+          clearClock();
+          playing = false;
+          root.classList.remove('is-playing');
+          buttons('play').setAttribute('aria-pressed', 'false');
+          buttons('pause').setAttribute('aria-pressed', 'true');
+          if (userInitiated) status.textContent = `Paused at step ${step} of ${count}`;
+        }
+
+        function finish() {
+          pause(false);
+          root.dataset.frame = 'end';
+          status.textContent = `Complete · step ${count} of ${count}`;
+        }
+
+        function tick() {
+          if (!playing) return;
+          if (step >= count) { finish(); return; }
+          render(step + 1, false);
+          if (step >= count) { finish(); return; }
+          timer = window.setTimeout(tick, hold);
+        }
+
+        function play(fromStart = false, userInitiated = false) {
+          clearClock();
+          if (fromStart || step >= count) render(0, userInitiated);
+          playing = true;
+          root.classList.add('is-playing');
+          buttons('play').setAttribute('aria-pressed', 'true');
+          buttons('pause').setAttribute('aria-pressed', 'false');
+          timer = window.setTimeout(tick, hold);
+        }
+
+        controls.addEventListener('click', (event) => {
+          const button = event.target.closest('[data-motion-action]');
+          if (!button) return;
+          const action = button.dataset.motionAction;
+          if (action === 'play') play(false, true);
+          if (action === 'pause') pause(true);
+          if (action === 'replay') play(true, true);
+          if (action === 'prev') { pause(false); render(step - 1, true); }
+          if (action === 'next') { pause(false); render(step + 1, true); }
+        });
+
+        root.addEventListener('keydown', (event) => {
+          if (event.target.matches('input, textarea, select, a[href]')) return;
+          const keys = { ArrowLeft: step - 1, ArrowRight: step + 1, Home: 0, End: count };
+          if (event.code === 'Space' && !event.target.closest('button')) {
+            event.preventDefault();
+            playing ? pause(true) : play(false, true);
+            return;
+          }
+          if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'r') {
+            event.preventDefault();
+            play(true, true);
+            return;
+          }
+          if (!(event.key in keys)) return;
+          event.preventDefault();
+          pause(false);
+          render(keys[event.key], true);
+        });
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden' && playing) pause(false);
+        });
+        reduce.addEventListener('change', (event) => {
+          if (event.matches && root.dataset.motionState !== 'reduced') {
+            stepBeforeReduce = step;
+            resumeAfterReduce = playing;
+          }
+          pause(false);
+          if (event.matches) {
+            setControlsAvailable(false);
+            render(count, false);
+            root.dataset.frame = 'static';
+            root.dataset.motionState = 'reduced';
+            status.textContent = 'Reduced motion · complete static frame · playback controls unavailable';
+          } else if (staticOverride || root.dataset.motionMode === 'none') {
+            setControlsAvailable(false);
+            render(count, false);
+            root.dataset.frame = 'static';
+            root.dataset.motionState = 'static';
+            status.textContent = 'Static frame · complete diagram · playback controls unavailable';
+          } else {
+            delete root.dataset.motionState;
+            if (exactStep !== null) {
+              setControlsAvailable(false);
+              render(exactStep, false);
+              root.dataset.frame = 'step';
+              root.dataset.motionState = 'test';
+              status.textContent = `Test frame · step ${step} of ${count} · playback controls unavailable`;
+            } else {
+              setControlsAvailable(true);
+              render(stepBeforeReduce, false);
+              status.textContent = `Ready · step ${step} of ${count}`;
+              if (resumeAfterReduce && root.dataset.motionMode === 'reveal') {
+                play(false, false);
+              }
+            }
+            resumeAfterReduce = false;
+          }
+        });
+
+        if (staticOverride) {
+          document.documentElement.dataset.motion = 'static';
+          pause(false);
+          setControlsAvailable(false);
+          render(count, false);
+          root.dataset.frame = 'static';
+          root.dataset.motionState = 'static';
+          status.textContent = 'Static frame · complete diagram · playback controls unavailable';
+        } else if (reduce.matches || root.dataset.motionMode === 'none') {
+          pause(false);
+          setControlsAvailable(false);
+          render(count, false);
+          root.dataset.frame = 'static';
+          root.dataset.motionState = reduce.matches ? 'reduced' : 'static';
+          status.textContent = reduce.matches
+            ? 'Reduced motion · complete static frame · playback controls unavailable'
+            : 'Static frame · complete diagram · playback controls unavailable';
+        } else if (exactStep !== null) {
+          document.documentElement.dataset.motion = 'step';
+          pause(false);
+          setControlsAvailable(false);
+          render(exactStep, false);
+          root.dataset.frame = 'step';
+          root.dataset.motionState = 'test';
+          status.textContent = `Test frame · step ${step} of ${count} · playback controls unavailable`;
+        } else if (root.dataset.motionMode === 'reveal') {
+          setControlsAvailable(true);
+          render(0, false);
+          play(false, false);
+        } else {
+          pause(false);
+          setControlsAvailable(true);
+          render(0, false);
+          status.textContent = `Ready · step 0 of ${count}`;
+        }
+        root.classList.add('motion-ready');
+      });
+    })();
+  </script>
+</body>
+</html>
