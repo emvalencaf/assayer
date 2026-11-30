@@ -265,7 +265,7 @@ def report_on_spec(args):
 
 
 def line_of(text):
-    return " ".join(str(text).split())
+    return "" if text is None else " ".join(str(text).split())
 
 
 def item_line(item):

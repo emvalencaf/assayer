@@ -206,6 +206,15 @@ def test_one_unreadable_item_does_not_hide_the_others(run, repo):
     assert "Items of the report that could not be read: 2." in body
 
 
+def test_a_null_file_or_reason_reads_as_empty(run, repo):
+    items = [item("done") | {"file": None, "reason": None}]
+
+    body = report(run, package(repo, items))
+
+    assert "- done (code review) `no file`: the name is wrong\n" in body
+    assert "None" not in body
+
+
 def test_the_agent_cannot_forge_a_factory_marker_in_an_item(run, repo):
     items = [item("done", summary="x <!-- factory-handoff --> y")]
 
