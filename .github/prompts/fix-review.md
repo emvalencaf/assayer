@@ -52,6 +52,10 @@ Your finished work, committed on the branch, and two files in `.factory/out/`:
   }
   ```
 
+  `done`: fixed, in this run or an earlier one. `not done`: refused by the
+  maintainer, found wrong or not finished. `left to the maintainer`: it needs
+  what the rules below keep from you.
+
 - `handoff.md`: what a later implement or fix run needs, with no memory of this
   one, so that it does not undo a fix or a refusal: what was fixed, what was
   refused or left and why, and the decisions you took. It replaces the earlier
@@ -67,7 +71,8 @@ The session goes in this order:
 2. Write both files, every item `not done` with the reason "the run did not
    finish".
 3. Bring `development` in, as the first rule below says.
-4. Work through the findings and instructions, committing as you go.
+4. Work through the findings and instructions, each on a work branch or worktree
+   of its own, merged into the branch of the pull request once it is finished.
 
 Rewrite both files whole each time work reaches the branch or an item is decided,
 so that they are true if the run stops there.
