@@ -231,9 +231,14 @@ def test_only_the_agent_steps_get_the_subscription_token():
         ("prompt-review.yml", "prompt-review"),
         ("implement-session.yml", "agent"),
         ("document.yml", "agent"),
+        ("fix-review-session.yml", "agent"),
     )
-    # the launcher and the workflow it calls pass every secret on to the session
-    passed_on = (("implement.yml", "implement"), ("implement-run.yml", "session"))
+    # the launcher and the workflows that call a session pass every secret on to it
+    passed_on = (
+        ("implement.yml", "implement"),
+        ("implement-run.yml", "session"),
+        ("fix-review.yml", "session"),
+    )
     assert uses == {
         (name, "jobs", job_id, "steps", "agent", "with", "claude_code_oauth_token")
         for name, job_id in agents

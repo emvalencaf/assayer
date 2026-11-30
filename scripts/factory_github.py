@@ -1,6 +1,6 @@
 """What the factory's scripts share: the calls to gh and the names they agree on.
 
-The factory is the implement task of docs/software-factory.md.
+The factory is the implement and fix review tasks of docs/software-factory.md.
 """
 
 import json
@@ -10,7 +10,10 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+from review_comment import REVIEWS
+
 IMPLEMENT = "ai-sdlc:implement"
+FIX_REVIEW = "ai-sdlc:fix-review"
 IN_PROGRESS = "ai-sdlc:in-progress"
 # the author of the comments the workflows post with their own token
 BOT = "github-actions[bot]"
@@ -41,6 +44,12 @@ def read_delivered(body):
     return {int(number) for number in found[1].split(",") if number}, found[2] == "true"
 
 
+def spec_of(branch):
+    """The spec that a branch of the factory delivers, or None for any other branch."""
+    found = re.fullmatch(branch_of(r"(\d+)"), branch)
+    return int(found[1]) if found else None
+
+
 def skill_of(tickets):
     return "factory-implement-spec" if tickets else "factory-implement"
 
@@ -67,6 +76,40 @@ def sub_issues(repo, number):
     """The sub-issues of the spec that belong to this repository."""
     found = pages(f"repos/{repo}/issues/{number}/sub_issues?per_page=100")
     return [issue for issue in found if issue["repository_url"].endswith(f"/repos/{repo}")]
+
+
+def latest_reviews(comments):
+    """The latest comment of each review task, by the name of the task."""
+    found = {}
+    for task, (title, *_) in REVIEWS.items():
+        for comment in comments:
+            body = comment["body"] or ""
+            if comment["user"]["login"] == BOT and body.startswith(f"## {title} of "):
+                found[task] = comment
+    return found
+
+
+def instructions(repo, number, owner, comments):
+    """What the maintainer wrote on a pull request, oldest first.
+
+    Args:
+        repo: Owner and name of the repository.
+        number: The pull request.
+        owner: The maintainer, the only author kept.
+        comments: Its conversation comments, as already read.
+
+    Returns:
+        Conversation comments, comments on the diff and review bodies, each with the
+        time it was written under ``at``.
+    """
+    inline = pages(f"repos/{repo}/pulls/{number}/comments?per_page=100")
+    reviews = pages(f"repos/{repo}/pulls/{number}/reviews?per_page=100")
+    found = [
+        said | {"at": said.get("created_at") or said.get("submitted_at") or ""}
+        for said in [*comments, *inline, *reviews]
+        if said["user"]["login"] == owner and (said["body"] or "").strip()
+    ]
+    return sorted(found, key=lambda said: said["at"])
 
 
 def labels_of(issue):
