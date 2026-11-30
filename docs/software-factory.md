@@ -264,7 +264,8 @@ Two reviews, each with its own workflow, run and comment: the code review
   label.
 - **Workflows:** `fix-review.yml` admits the pull request, runs `fix-review-session.yml` and
   frees it at the end. A `pull_request` event runs the workflow of the pull request's merge
-  commit, so there is no launcher on `master`. The scripts and the prompt come from
+  commit, so there is no launcher on `master`
+  ([ADR 0006](adr/0006-fix-review-runs-from-the-pull-request-without-a-launcher.md)). The scripts and the prompt come from
   `development`. GitHub starts no `pull_request` run while the pull request conflicts with
   its base: the maintainer resolves the conflict first.
 - **Queue:** the one of the implement task, one run going and one waiting, so that the two

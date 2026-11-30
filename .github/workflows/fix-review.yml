@@ -1,8 +1,8 @@
 name: Fix review
 
 # The factory's fix review task (docs/software-factory.md): admission, the session, and the
-# end of it. A pull_request event runs the workflow of the pull request's merge commit, so no
-# launcher on master is needed.
+# end of it. There is no launcher on master:
+# docs/adr/0006-fix-review-runs-from-the-pull-request-without-a-launcher.md
 on:
   pull_request:
     types: [labeled]
