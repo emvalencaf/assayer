@@ -20,7 +20,7 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 beside the triage role, when either holds:
 
 - the work changes `.github/`, `scripts/`, `docs/adr/` or `GLOSSARY.md`, which the factory
-  does not publish. An ADR or glossary term that the rest of the work needs is not enough:
+  does not publish. Work that only needs an ADR or glossary term first is not `local-only`:
   the maintainer adds it before handing the issue over;
 - it needs a secret, a setting or a check that only the maintainer can provide.
 
