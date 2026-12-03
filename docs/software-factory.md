@@ -184,9 +184,11 @@ label.
   text, in the agent job and again in the publishing one, which alone decides whether the
   agent's text is posted. Nothing is published on a
   finding, and the comment does not say why. Nothing is published either when the run
-  changed `.github/` or `scripts/`; what the branch already held and what comes from
-  `development` do not count, but undoing it does. A conflict in these folders is
-  therefore the maintainer's to resolve on the branch.
+  changed a protected path (`.github/`, `scripts/`, `docs/adr/` or `GLOSSARY.md`), and the
+  comment says which; what the branch already held and what comes from `development` do not
+  count, but undoing it does. A conflict in these paths is therefore the maintainer's to
+  resolve on the branch, and a spec that needs an ADR or a glossary term gets it from the
+  maintainer before being handed to the factory.
 - **Writes:** the branch; a draft pull request into `development` (a ready one returns to
   draft before a push); a comment on the spec that mentions the maintainer with the
   outcome, the tickets left and why, and the handoff. A failed or timed-out run still
@@ -290,8 +292,8 @@ Two reviews, each with its own workflow, run and comment: the code review
   instruction as done, not done (with the reason) or left to the maintainer, and holds the
   handoff that later implement and fix runs receive. A successful run says nothing on the
   pull request.
-- **Not published:** as in implement, nothing on a secret finding or on a change to
-  `.github/` or `scripts/`. Nothing either when the branch received a push during the run,
+- **Not published:** as in implement, nothing on a secret finding or on a change to a
+  protected path. Nothing either when the branch received a push during the run,
   which a comment on the pull request announces, or when the pull request is no longer open.
   The work stays in the run's artifact, unless the checks refused it; the maintainer applies
   the label again. A failed or timed-out agent still publishes what it committed, and the

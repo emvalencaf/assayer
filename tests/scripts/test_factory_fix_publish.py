@@ -226,7 +226,7 @@ def test_the_agent_cannot_forge_a_factory_marker_in_an_item(run, repo):
 @pytest.mark.parametrize(
     "facts, said",
     [
-        ({"publish": "false", "why": "protected"}, "the run changed `.github/` or `scripts/`"),
+        ({"publish": "false", "why": "`scripts/`"}, "the run changed `scripts/`."),
         ({"publish": "false"}, "Nothing from this run was published."),
         ({"publish": ""}, "no checked package"),
         ({"delivered": "failure", "result": ""}, "Publishing failed"),
