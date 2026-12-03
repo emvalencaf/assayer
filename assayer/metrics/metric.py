@@ -26,6 +26,8 @@ MetricLevel = Literal["step", "trajectory", "experiment"]
 METRIC_LEVELS = get_args(MetricLevel)
 MetricKind = Literal["deterministic", "judge"]
 METRIC_KINDS = get_args(MetricKind)
+ItemView = Literal["pairs", "groups", "scores"]
+ITEM_VIEWS = get_args(ItemView)
 
 _CASE_FIELDS = {f.name for f in fields(Case)}
 _REQUIRABLE = {f.name for cls in (Case, Trajectory, Step) for f in fields(cls)}
@@ -96,9 +98,15 @@ class Metric:
             evaluation failure instead. For an Experiment-level metric, every
             Case (or Trajectory) of the Experiment must have it.
         kind: "deterministic", or "judge" when a Judge scores the output.
+        item_view: What an Experiment-level metric reads when it scores a property of
+            the items of a list Field: "pairs" (one Case per aligned pair, as a corpus),
+            "groups" (one Case per (Case, expected item), whose repetitions are that
+            item's predictions, for consistency) or "scores" (the Experiment's own Cases
+            and Trajectories, for a metric that reads the Scores already computed). See
+            docs/adr/0008. Ignored anywhere else.
 
     Raises:
-        ValueError: If name is blank, level or kind is unknown, or requires
+        ValueError: If name is blank, level, kind or item_view is unknown, or requires
             names a field of no Case, Trajectory or Step.
         TypeError: If fn is not callable.
     """
@@ -108,13 +116,14 @@ class Metric:
     fn: Callable[[Any, Case | None], float | bool | Detailed | None]
     requires: tuple[str, ...] = ()
     kind: MetricKind = "deterministic"
+    item_view: ItemView = "pairs"
 
     def __post_init__(self) -> None:
         """Validate the declaration.
 
         Raises:
-            ValueError: If name is blank, level or kind is unknown, or requires
-                names an unknown field.
+            ValueError: If name is blank, level, kind or item_view is unknown, or
+                requires names an unknown field.
             TypeError: If fn is not callable.
         """
         if not self.name or not self.name.strip():
@@ -123,6 +132,8 @@ class Metric:
             raise ValueError(f"level must be one of {METRIC_LEVELS}")
         if self.kind not in METRIC_KINDS:
             raise ValueError(f"kind must be one of {METRIC_KINDS}")
+        if self.item_view not in ITEM_VIEWS:
+            raise ValueError(f"item_view must be one of {ITEM_VIEWS}")
         if not callable(self.fn):
             raise TypeError("Metric function must be callable")
         unknown = set(self.requires) - _REQUIRABLE

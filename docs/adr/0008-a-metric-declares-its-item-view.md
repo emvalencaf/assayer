@@ -1,0 +1,3 @@
+# A metric declares the view it reads over list items
+
+Over list items, an Experiment-level metric reads one of three Experiments: one Case per aligned pair (corpus), one per (Case, expected item) across repetitions (consistency), or the Scores already computed (`score_std`, pass^k). `Metric` declares which in `item_view`, defaulting to the corpus view, although the field means nothing anywhere else. An attribute set on the built-in instances, leaving the contract as it was, was rejected: a custom metric had no way to ask for another view, and `dataclasses.replace` dropped the attribute, so a consistency metric was silently read as a corpus one.

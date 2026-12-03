@@ -2,7 +2,7 @@
 
 An item has no corpus of its own, so the corpus is made of the aligned pairs of the
 Alignments already computed for the Trajectories (read back from their `list_f1`
-Scores): no second alignment and no extra Judge calls.
+Scores), see docs/adr/0007. What each metric reads is its `item_view`, see docs/adr/0008.
 """
 
 import dataclasses
@@ -18,11 +18,15 @@ Key = tuple[int, ...]
 
 
 class _LackingError(Exception):
-    """An expected list is absent from a Case."""
+    """An expected list is absent from a Case, or from one of its expected items."""
 
-    def __init__(self, field: str) -> None:
-        super().__init__(field)
-        self.field = field
+    def __init__(self, path: str, within_item: bool) -> None:
+        owner = "an expected item" if within_item else "a Case"
+        super().__init__(f"{owner} has no list at {path!r}")
+
+
+class _UnrecordedError(Exception):
+    """The Experiment holds no Alignment for a list of a Trajectory."""
 
 
 @dataclasses.dataclass
@@ -84,7 +88,7 @@ def _expected_items(container: Any, chain, key: Key = ()) -> list[tuple[Key, Any
     """Every expected item at the last level of the chain, keyed by its indexes."""
     value = resolve(container, chain[0].path)
     if not isinstance(value, list):
-        raise _LackingError(chain[0].path)
+        raise _LackingError(chain[0].path, within_item=bool(key))
     if len(chain) == 1:
         return [((*key, e), item) for e, item in enumerate(value)]
     return [
@@ -118,7 +122,7 @@ def _descend(trajectory, expected, predicted, chain, fields, index, within, key,
         predicted_list = []
     found = index.get((trajectory.case_id, trajectory.repetition, fields[-len(chain)], within))
     if found is None:
-        raise ValueError(f"no Alignment of {fields[-len(chain)]!r} was recorded")
+        raise _UnrecordedError(f"no Alignment of {fields[-len(chain)]!r} was recorded")
     if len(chain) == 1:
         for e, p in found["pairs"]:
             walk.paired[(*key, e)] = (expected_list[e], predicted_list[p])
@@ -150,25 +154,27 @@ def _score_property(chain, fields, entry: FieldMetric, experiment, index) -> Met
     try:
         expected = {c.id: _expected_items(c.expected_output, chain) for c in experiment.cases}
     except _LackingError as lacking:
-        return failure(
-            f"missing required input: expected_output (a Case has no list at {lacking.field!r})"
-        )
-    walks = [
-        (t, _walk(t, cases[t.case_id], chain, fields, index))
-        for t in experiment.trajectories
-        if t.case_id in cases
-    ]
+        return failure(f"missing required input: expected_output ({lacking})")
+    try:
+        walks = [
+            (t, _walk(t, cases[t.case_id], chain, fields, index))
+            for t in experiment.trajectories
+            if t.case_id in cases
+        ]
+    except _UnrecordedError as unrecorded:
+        return failure(str(unrecorded))
     totals = {
         "aligned_pairs": sum(len(w.paired) for _, w in walks),
         "missing": sum(w.missing for _, w in walks),
         "extra": sum(w.extra for _, w in walks),
     }
-    kind = getattr(metric, "item_view", "pairs")
+    kind = metric.item_view
     if kind == "pairs":
         view = _pairs_view(experiment, walks, entry.path, field)
         empty = not view.trajectories
     elif kind == "groups":
-        view = _groups_view(experiment, expected, walks, entry.path, field)
+        needs_reference = "expected_output" in metric.requires
+        view = _groups_view(experiment, expected, walks, entry.path, field, needs_reference)
         empty = not view.cases
     else:
         view = dataclasses.replace(experiment, scores=_field_scores(experiment, field))
@@ -202,7 +208,7 @@ def _pairs_view(experiment, walks, path, field) -> Experiment:
     )
 
 
-def _groups_view(experiment, expected, walks, path, field) -> Experiment:
+def _groups_view(experiment, expected, walks, path, field, needs_reference) -> Experiment:
     cases, trajectories = [], []
     by_case: dict[str, list[tuple[Trajectory, _Walk]]] = {}
     for trajectory, walk in walks:
@@ -212,7 +218,11 @@ def _groups_view(experiment, expected, walks, path, field) -> Experiment:
             continue
         for key, item in expected[case.id]:
             group_id = f"{case.id}/{'.'.join(map(str, key))}"
-            cases.append(Case(input=None, id=group_id, expected_output=resolve(item, path)))
+            reference = resolve(item, path)
+            never_paired = not any(key in walk.paired for _, walk in by_case[case.id])
+            if needs_reference and reference is None and never_paired:
+                continue  # only a paired item lacking the property fails the metric
+            cases.append(Case(input=None, id=group_id, expected_output=reference))
             for trajectory, walk in by_case[case.id]:
                 pair = walk.paired.get(key)
                 value = resolve(pair[1], path) if pair else None
@@ -235,5 +245,5 @@ def _with_totals(score: Score, name: str, totals: dict[str, int]) -> Score:
     return dataclasses.replace(
         score,
         metadata={**score.metadata, **totals},
-        comment=score.comment or comment,
+        comment=f"{score.comment} ({comment})" if score.comment else comment,
     )

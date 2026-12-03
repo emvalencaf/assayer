@@ -15,17 +15,6 @@ from assayer.metrics.metric import Metric
 from assayer.models import Experiment
 
 
-def _item_view(metric: Metric, view: str) -> Metric:
-    """Tell the properties of list items how to build the Experiment this metric reads.
-
-    "groups": one Case per (Case, expected item), whose repetitions are that item's
-    predictions. "scores": the Cases and Trajectories as they are, for a metric that reads
-    the Scores already computed. A metric without it is read as a corpus metric.
-    """
-    metric.item_view = view  # type: ignore[attr-defined]  # not a field: the Metric contract stays
-    return metric
-
-
 def _groups(experiment: Experiment) -> list[tuple[list[Any], Any]]:
     """The outputs of each Case's repetitions, with the Case's reference."""
     outputs: dict[str, list[Any]] = {}
@@ -147,7 +136,7 @@ def make_score_std(of: str | None = None) -> Metric:
             statistics.stdev(values) if len(values) > 1 else 0.0 for values in by_case.values()
         )
 
-    return _item_view(Metric(name="score_std", level="experiment", fn=score_std), "scores")
+    return Metric(name="score_std", level="experiment", fn=score_std, item_view="scores")
 
 
 def make_pass_hat_k(
@@ -191,7 +180,7 @@ def make_pass_hat_k(
             all(value >= threshold for value in values) for values in by_case.values()
         )
 
-    return _item_view(Metric(name=name, level="experiment", fn=pass_hat_k), "scores")
+    return Metric(name=name, level="experiment", fn=pass_hat_k, item_view="scores")
 
 
 def register_consistency_metrics(registry) -> None:
@@ -215,8 +204,13 @@ def register_consistency_metrics(registry) -> None:
     }
     for per_case_fns, requires in ((without_reference, ()), (with_reference, ("expected_output",))):
         for name, per_case in per_case_fns.items():
-            metric = Metric(
-                name=name, level="experiment", fn=_mean_over_cases(per_case), requires=requires
+            registry.register(
+                Metric(
+                    name=name,
+                    level="experiment",
+                    fn=_mean_over_cases(per_case),
+                    requires=requires,
+                    item_view="groups",
+                )
             )
-            registry.register(_item_view(metric, "groups"))
     registry.register(make_score_std())

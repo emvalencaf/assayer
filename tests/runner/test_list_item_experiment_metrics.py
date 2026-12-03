@@ -1,10 +1,14 @@
 """Tests for corpus and consistency metrics on the properties of list Field items."""
 
+import dataclasses
+
 import pytest
 
 from assayer.metrics import (
+    Detailed,
     Metric,
     corpus_metric,
+    make_pass_hat_k,
     make_score_std,
     register_consistency_metrics,
 )
@@ -292,6 +296,99 @@ class TestConsistency:
 
         assert "agreement_rate" not in _scores(experiment, "items.n")
         assert [f.metric for f in experiment.failures if f.field == "items.n"] == ["agreement_rate"]
+
+
+class TestReferenceGaps:
+    def _errors(self, experiment):
+        return [f.error for f in experiment.failures if f.field and f.field.endswith(".n")]
+
+    def test_a_paired_item_without_the_property_fails_a_consistency_metric_that_needs_it(self):
+        cases = [_case("c1", {"items": [{"n": "a"}, {}]})]
+        outputs = {"c1": [{"items": [{"n": "a"}, {"n": "b"}]}] * 2}
+        field = ListField(properties={"n": [_consistency("correct_rate")]}, align="positional")
+
+        experiment = _run(field, cases, outputs, repetitions=2)
+
+        assert "correct_rate" not in _scores(experiment, "items.n")
+        assert len(self._errors(experiment)) == 1
+
+    def test_a_never_paired_item_without_the_property_does_not_fail_it(self):
+        cases = [_case("c1", {"items": [{"n": "a"}, {}]})]
+        outputs = {"c1": [{"items": [{"n": "a"}]}] * 2}
+        field = ListField(properties={"n": [_consistency("correct_rate")]}, align="positional")
+
+        experiment = _run(field, cases, outputs, repetitions=2)
+
+        assert _scores(experiment, "items.n")["correct_rate"].value == 1.0
+
+    def test_an_expected_item_without_the_nested_list_is_a_failure_naming_it(self):
+        inner = ListField(properties={"n": [SHARE]}, align="positional")
+        cases = [_case("c1", {"items": [{"tags": [{"n": 1}]}, {}]})]
+        outputs = {"c1": [{"items": [{"tags": [{"n": 1}]}]}]}
+
+        experiment = _run(ListField(properties={"tags": inner}, align="positional"), cases, outputs)
+
+        assert "share" not in _scores(experiment, "items.tags.n")
+        assert any("an expected item has no list at 'tags'" in e for e in self._errors(experiment))
+
+    @pytest.mark.parametrize("metric", [_consistency("entropy"), make_score_std(of="exact")])
+    def test_a_case_without_the_expected_list_fails_the_others_too(self, metric):
+        cases = [_case("c1", {"items": [{"n": "a"}]}), _case("c2", {})]
+        outputs = {"c1": [{"items": [{"n": "a"}]}] * 2, "c2": [{"items": []}] * 2}
+        field = ListField(properties={"n": [EXACT, metric]}, align="positional")
+
+        experiment = _run(field, cases, outputs, repetitions=2)
+
+        assert metric.name not in _scores(experiment, "items.n")
+        assert metric.name in [f.metric for f in experiment.failures]
+
+
+class TestItemView:
+    def test_pass_hat_k_reads_the_scores_of_the_items(self):
+        cases = [_case("c1", {"items": [{"n": "a"}]}), _case("c2", {"items": [{"n": "b"}]})]
+        outputs = {
+            "c1": [{"items": [{"n": "a"}]}] * 2,
+            "c2": [{"items": [{"n": "b"}]}, {"items": [{"n": "x"}]}],
+        }
+        field = ListField(
+            properties={"n": [EXACT, make_pass_hat_k(of="exact")]}, align="positional"
+        )
+
+        experiment = _run(field, cases, outputs, repetitions=2)
+
+        assert _scores(experiment, "items.n")["pass_hat_k"].value == 0.5
+
+    def test_best_match_groups_repetitions_whatever_their_order(self):
+        cases = [_case("c1", {"items": [{"n": "a", "k": 1}, {"n": "b", "k": 2}]})]
+        outputs = {
+            "c1": [
+                {"items": [{"n": "a", "k": 1}, {"n": "b", "k": 2}]},
+                {"items": [{"n": "b", "k": 2}, {"n": "a", "k": 1}]},
+            ]
+        }
+        field = ListField(properties={"k": [EXACT], "n": [_consistency("agreement_rate")]})
+
+        experiment = _run(field, cases, outputs, repetitions=2)
+
+        assert _scores(experiment, "items.n")["agreement_rate"].value == 1.0
+
+    def test_a_copy_of_a_metric_keeps_its_view(self):
+        renamed = dataclasses.replace(_consistency("agreement_rate"), name="stable")
+
+        assert renamed.item_view == "groups"
+
+    def test_an_unknown_view_is_refused(self):
+        with pytest.raises(ValueError, match="item_view"):
+            Metric(name="m", level="experiment", fn=lambda e, c: 1.0, item_view="items")
+
+    def test_the_summary_is_added_to_a_comment_of_the_metric(self):
+        metric = Metric(name="m", level="experiment", fn=lambda e, c: Detailed(1.0, comment="mine"))
+        cases = [_case("c1", {"items": [{"n": "a"}]})]
+        outputs = {"c1": [{"items": [{"n": "a"}]}]}
+
+        experiment = _run(ListField(properties={"n": [metric]}, align="positional"), cases, outputs)
+
+        assert _scores(experiment, "items.n")["m"].comment == "mine (1 paired, 0 missing, 0 extra)"
 
 
 class TestBestMatchNeedsASimilarity:
