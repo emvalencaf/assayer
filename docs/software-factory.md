@@ -133,8 +133,8 @@ Manual work is the default. The labels, and who applies each, are in
   request of its own. So is an issue labelled `local-only`, before any agent runs.
 - An issue labelled when the conditions are not met loses `ai-sdlc:implement` and
   gets a comment with the reason.
-- The label goes on the spec, or on an issue with no parent and no tickets. Tickets
-  get no `ai-sdlc:*` label.
+- The label goes on an issue with no parent: a spec, or any other. Tickets get no
+  `ai-sdlc:*` label. Below, "spec" also means the issue the factory took.
 - The workflow checks that the maintainer applied `ai-sdlc:implement`. Local
   agents use the maintainer's `gh` account, so the check cannot tell them apart:
   agents are instructed never to apply or remove `ai-sdlc:*` labels. This is an

@@ -66,7 +66,7 @@ def test_an_issue_without_spec_is_taken(run):
         (issue(7, READY) | {"parent_issue_url": f"{ROOT_PATH}/issues/3"}, {}, "sub-issue of #3"),
     ],
 )
-def test_a_spec_that_does_not_qualify_loses_the_label_and_is_told_why(run, found, people, reason):
+def test_an_issue_that_does_not_qualify_loses_the_label_and_is_told_why(run, found, people, reason):
     run.data[f"{ROOT_PATH}/issues/7"] = found
 
     assert admit(run, **people) == "false"
