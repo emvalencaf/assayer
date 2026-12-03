@@ -126,12 +126,15 @@ The criterion for "this comment should be an ADR" lives in `CODE_STANDARDS.md`.
 Manual work is the default. The labels, and who applies each, are in
 [docs/agents/triage-labels.md](agents/triage-labels.md#factory-labels).
 
-- The factory acts only on an issue written by the maintainer and labelled `spec`,
-  `ready-for-agent` and `ai-sdlc:implement`.
-- On an issue without `spec`, nothing happens, with no comment.
-- A spec labelled when the conditions are not met loses `ai-sdlc:implement` and
+- The factory acts only on an issue written by the maintainer and labelled
+  `ready-for-agent` and `ai-sdlc:implement`. The `spec` label only classifies the
+  issue: it is not required.
+- An issue that has a parent is refused, so that a ticket of a spec gets no pull
+  request of its own. So is an issue labelled `local-only`, before any agent runs.
+- An issue labelled when the conditions are not met loses `ai-sdlc:implement` and
   gets a comment with the reason.
-- The label goes on the spec. Its tickets get no `ai-sdlc:*` label.
+- The label goes on the spec, or on an issue with no parent and no tickets. Tickets
+  get no `ai-sdlc:*` label.
 - The workflow checks that the maintainer applied `ai-sdlc:implement`. Local
   agents use the maintainer's `gh` account, so the check cannot tell them apart:
   agents are instructed never to apply or remove `ai-sdlc:*` labels. This is an

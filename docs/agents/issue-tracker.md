@@ -29,7 +29,8 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue. When what you publish is a spec, also apply the `spec` label
-(`gh issue create --label spec`); its tickets do not get it.
+(`gh issue create --label spec`); its tickets do not get it. The label classifies the
+issue; the software factory does not require it.
 
 ## When a skill says "fetch the relevant ticket"
 

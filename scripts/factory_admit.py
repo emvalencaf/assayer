@@ -34,6 +34,11 @@ def refusal(args, issue):
         return f"only the maintainer may apply `{IMPLEMENT}` or re-run the factory"
     if issue["user"]["login"] != args.owner:
         return "this spec was not written by the maintainer"
+    if parent := issue.get("parent_issue_url"):
+        number = parent.rsplit("/", 1)[-1]
+        return f"it is a sub-issue of #{number}, and only an issue without a parent is taken"
+    if "local-only" in github.labels_of(issue):
+        return "it has `local-only`, so only a local session can deliver it"
     if "ready-for-agent" not in github.labels_of(issue):
         return "the spec does not have `ready-for-agent`"
     if IN_PROGRESS in github.labels_of(issue):
@@ -84,9 +89,6 @@ def take(args, label, what):
 
 def admit(args):
     issue = github.get(f"repos/{args.repo}/issues/{args.number}")
-    if "spec" not in github.labels_of(issue):
-        github.write_outputs(admitted="false")
-        return
     if reason := refusal(args, issue):
         refuse(args, IMPLEMENT, "spec", reason)
         return

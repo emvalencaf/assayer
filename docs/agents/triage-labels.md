@@ -14,6 +14,16 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
 
+## Local-only work
+
+`local-only` marks work that the software factory cannot deliver. Apply it at triage,
+beside the triage role, when either holds:
+
+- the work changes `.github/` or `scripts/`, which the factory does not publish;
+- it needs a secret, a setting or a check that only the maintainer can provide.
+
+Agents may apply it. The factory refuses an issue that has it.
+
 ## Factory labels
 
 These hand a spec, or a pull request of the factory, to the software factory.

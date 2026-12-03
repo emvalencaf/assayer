@@ -7,6 +7,7 @@
 - The factory tour (#121): an onboarding page with diagrams of the software factory, in `docs/factory-tour/`, published to GitHub Pages from `master` by `.github/workflows/pages.yml`, and linked from the README.
 
 ### Changed
+- The implement task no longer requires the `spec` label (#125): an issue written by the maintainer and labelled `ready-for-agent` runs when `ai-sdlc:implement` is applied. A sub-issue and an issue labelled `local-only` are refused with a comment. `docs/agents/triage-labels.md` says when triage applies `local-only`.
 - The code review and the prompt review run only on the software factory's pull requests (`feat/factory-spec-<number>`). Other pull requests are reviewed in the local session that writes them.
 - `docs/software-factory.md` records what the first run of the documentation task showed (#115).
 - The CI, Publish and Release check workflows use Node.js 24 versions of their actions, pinned by commit SHA (#71); `pypa/gh-action-pypi-publish` stays on `release/v1` (#119). CI keeps pruning the `uv` cache (`prune-cache: true`), which `setup-uv` no longer does by default.
