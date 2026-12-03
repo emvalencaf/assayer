@@ -21,9 +21,11 @@ from assayer.models import (
 from assayer.runner.case_loader import load_cases
 from assayer.runner.field_map import (
     FieldMetric,
+    ListSpec,
     build_field_map,
     metrics_of,
     score_experiment_field,
+    score_experiment_items,
     score_field,
 )
 
@@ -175,6 +177,9 @@ class Runner:
                 outcomes = [score_field(entry, t, c) for t, c in pairs]
             for outcome in outcomes:
                 _collect(experiment, outcome)
+            if isinstance(entry, ListSpec):
+                for outcome in score_experiment_items(entry, experiment):
+                    _collect(experiment, outcome)
 
     def _execute(self, case: Case, case_id: str, repetition: int) -> Trajectory:
         assert self.target is not None  # run checks it
