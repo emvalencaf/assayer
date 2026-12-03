@@ -344,6 +344,16 @@ class TestReferenceGaps:
 
 
 class TestItemView:
+    def test_a_metric_reading_scores_fails_when_the_items_have_none(self):
+        cases = [_case("c1", {"items": []})]
+        outputs = {"c1": [{"items": []}, {"items": []}]}
+        field = ListField(properties={"n": [make_score_std(of="exact")]}, align="positional")
+
+        experiment = _run(field, cases, outputs, repetitions=2)
+
+        assert "score_std" not in _scores(experiment, "items.n")
+        assert [f.metric for f in experiment.failures if f.field == "items.n"] == ["score_std"]
+
     def test_pass_hat_k_reads_the_scores_of_the_items(self):
         cases = [_case("c1", {"items": [{"n": "a"}]}), _case("c2", {"items": [{"n": "b"}]})]
         outputs = {

@@ -28,3 +28,8 @@ class FieldMetric:
     def metrics(self) -> list[Metric]:
         """The metrics this entry applies."""
         return [self.metric]
+
+
+def is_experiment_level(entry: Any) -> bool:
+    """Whether an entry of a field map is a metric scored over a whole Experiment."""
+    return isinstance(entry, FieldMetric) and entry.metric.level == "experiment"

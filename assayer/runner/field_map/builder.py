@@ -8,11 +8,10 @@ from assayer.metrics.metric import MetricLevel
 from assayer.runner.field_map.field_metric import FieldMetric
 from assayer.runner.field_map.list_field import ALIGNMENTS, ListField, ListSpec
 
-LEVELS: tuple[MetricLevel, ...] = ("trajectory", "experiment")
-
 
 def build_field_map(
     field_metrics: Mapping[str, Sequence[Any] | ListField] | None,
+    levels: tuple[MetricLevel, ...] = ("trajectory", "experiment"),
 ) -> list[FieldMetric | ListSpec]:
     """Validate a field map and flatten it into (Field, metric, parameters) pairs.
 
@@ -56,10 +55,10 @@ def build_field_map(
                 )
             if not isinstance(params, Mapping):
                 raise TypeError(f"field {path!r}: parameters of {metric.name!r} must be a mapping")
-            if metric.level not in LEVELS:
+            if metric.level not in levels:
                 raise ValueError(
                     f"field {path!r}: metric {metric.name!r} must be "
-                    f"{' or '.join(LEVELS)}-level, not {metric.level!r}"
+                    f"{' or '.join(levels)}-level, not {metric.level!r}"
                 )
             if any(
                 isinstance(p, FieldMetric) and p.path == path and p.metric.name == metric.name
@@ -83,7 +82,7 @@ def _build_list(path: str, spec: ListField) -> ListSpec:
     ):
         raise ValueError(f"field {path!r}: threshold must be a number between 0 and 1")
     properties = build_field_map(spec.properties)
-    if spec.align == "best_match" and not any(_gives_similarity(p) for p in properties):
+    if spec.align == "best_match" and not any(_compares_items(p) for p in properties):
         raise ValueError(
             f"field {path!r}: best_match needs properties to compare items by, a "
             "trajectory-level metric or a nested list; corpus and consistency metrics take no part"
@@ -91,7 +90,7 @@ def _build_list(path: str, spec: ListField) -> ListSpec:
     return ListSpec(path, spec.align, spec.key, float(spec.threshold), properties)
 
 
-def _gives_similarity(entry: FieldMetric | ListSpec) -> bool:
+def _compares_items(entry: FieldMetric | ListSpec) -> bool:
     return isinstance(entry, ListSpec) or entry.metric.level == "trajectory"
 
 

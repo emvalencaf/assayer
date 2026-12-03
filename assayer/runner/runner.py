@@ -25,9 +25,9 @@ from assayer.runner.field_map import (
     build_field_map,
     metrics_of,
     score_experiment_field,
-    score_experiment_items,
     score_field,
 )
+from assayer.runner.field_map.item_metrics import score_experiment_items
 
 
 class Runner:

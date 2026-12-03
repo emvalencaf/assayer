@@ -6,36 +6,23 @@ Scores), see docs/adr/0007. What each metric reads is its `item_view`, see docs/
 """
 
 import dataclasses
-from typing import Any
 
 from assayer.metrics import MetricOutcome
 from assayer.models import Case, EvaluationFailure, Experiment, Score, Trajectory
 from assayer.path import resolve
-from assayer.runner.field_map.field_metric import FieldMetric
+from assayer.runner.field_map.field_metric import FieldMetric, is_experiment_level
+from assayer.runner.field_map.item_walk import (
+    LackingError,
+    ListChain,
+    Pairing,
+    UnrecordedError,
+    alignment_index,
+    expected_items,
+    pair_items,
+)
 from assayer.runner.field_map.list_field import ListSpec
 
-Key = tuple[int, ...]
-
-
-class _LackingError(Exception):
-    """An expected list is absent from a Case, or from one of its expected items."""
-
-    def __init__(self, path: str, within_item: bool) -> None:
-        owner = "an expected item" if within_item else "a Case"
-        super().__init__(f"{owner} has no list at {path!r}")
-
-
-class _UnrecordedError(Exception):
-    """The Experiment holds no Alignment for a list of a Trajectory."""
-
-
-@dataclasses.dataclass
-class _Walk:
-    """What one Trajectory's Alignments pair at the level of a list."""
-
-    paired: dict[Key, tuple[Any, Any]]
-    missing: int = 0
-    extra: int = 0
+_NOTHING = {"pairs": "no aligned pair", "groups": "no expected item"}
 
 
 def score_experiment_items(spec: ListSpec, experiment: Experiment) -> list[MetricOutcome]:
@@ -49,102 +36,22 @@ def score_experiment_items(spec: ListSpec, experiment: Experiment) -> list[Metri
     Returns:
         One outcome per Experiment-level property, in map order.
     """
-    index = _alignment_index(experiment)
+    chain = ListChain((spec,), (spec.path,), alignment_index(experiment))
+    return _visit(chain, experiment)
+
+
+def _visit(chain: ListChain, experiment: Experiment) -> list[MetricOutcome]:
     outcomes: list[MetricOutcome] = []
-    _visit((spec,), (spec.path,), experiment, index, outcomes)
+    for child in chain.last.properties:
+        if isinstance(child, ListSpec):
+            outcomes.extend(_visit(chain.nested(child), experiment))
+        elif is_experiment_level(child):
+            outcomes.append(_score_property(chain, child, experiment))
     return outcomes
 
 
-def _visit(chain, fields, experiment, index, outcomes) -> None:
-    for child in chain[-1].properties:
-        if isinstance(child, ListSpec):
-            _visit(
-                (*chain, child),
-                (*fields, f"{fields[-1]}.{child.path}"),
-                experiment,
-                index,
-                outcomes,
-            )
-        elif child.metric.level == "experiment":
-            outcomes.append(_score_property(chain, fields, child, experiment, index))
-
-
-def _alignment_index(experiment: Experiment) -> dict[tuple, dict]:
-    """Each recorded Alignment, by (case, repetition, list field, enclosing pairs)."""
-    index: dict[tuple, dict] = {}
-    for score in experiment.scores:
-        if score.name != "list_f1" or not score.metadata:
-            continue
-        found = score.metadata.get("alignments") or [score.metadata.get("alignment")]
-        for alignment in found:
-            if alignment is None:
-                continue
-            within = tuple(tuple(pair) for pair in alignment.get("within", []))
-            index[score.target_id, score.repetition, score.field, within] = alignment
-    return index
-
-
-def _expected_items(container: Any, chain, key: Key = ()) -> list[tuple[Key, Any]]:
-    """Every expected item at the last level of the chain, keyed by its indexes."""
-    value = resolve(container, chain[0].path)
-    if not isinstance(value, list):
-        raise _LackingError(chain[0].path, within_item=bool(key))
-    if len(chain) == 1:
-        return [((*key, e), item) for e, item in enumerate(value)]
-    return [
-        found
-        for e, item in enumerate(value)
-        for found in _expected_items(item, chain[1:], (*key, e))
-    ]
-
-
-def _walk(trajectory, case, chain, fields, index) -> _Walk:
-    walk = _Walk({})
-    _descend(
-        trajectory,
-        case.expected_output,
-        trajectory.final_output,
-        chain,
-        fields,
-        index,
-        (),
-        (),
-        walk,
-    )
-    return walk
-
-
-def _descend(trajectory, expected, predicted, chain, fields, index, within, key, walk) -> None:
-    spec = chain[0]
-    expected_list = resolve(expected, spec.path)
-    predicted_list = resolve(predicted, spec.path)
-    if not isinstance(predicted_list, list):
-        predicted_list = []
-    found = index.get((trajectory.case_id, trajectory.repetition, fields[-len(chain)], within))
-    if found is None:
-        raise _UnrecordedError(f"no Alignment of {fields[-len(chain)]!r} was recorded")
-    if len(chain) == 1:
-        for e, p in found["pairs"]:
-            walk.paired[(*key, e)] = (expected_list[e], predicted_list[p])
-        walk.missing += len(found["unmatched_expected"])
-        walk.extra += len(found["unmatched_predicted"])
-        return
-    for e, p in found["pairs"]:
-        _descend(
-            trajectory,
-            expected_list[e],
-            predicted_list[p],
-            chain[1:],
-            fields,
-            index,
-            (*within, (e, p)),
-            (*key, e),
-            walk,
-        )
-
-
-def _score_property(chain, fields, entry: FieldMetric, experiment, index) -> MetricOutcome:
-    field = f"{fields[-1]}.{entry.path}"
+def _score_property(chain: ListChain, entry: FieldMetric, experiment: Experiment) -> MetricOutcome:
+    field = f"{chain.last_field}.{entry.path}"
     metric = entry.metric
 
     def failure(error: str) -> MetricOutcome:
@@ -152,39 +59,36 @@ def _score_property(chain, fields, entry: FieldMetric, experiment, index) -> Met
 
     cases = {c.id: c for c in experiment.cases}
     try:
-        expected = {c.id: _expected_items(c.expected_output, chain) for c in experiment.cases}
-    except _LackingError as lacking:
+        expected = {c.id: expected_items(c.expected_output, chain) for c in experiment.cases}
+    except LackingError as lacking:
         return failure(f"missing required input: expected_output ({lacking})")
     try:
-        walks = [
-            (t, _walk(t, cases[t.case_id], chain, fields, index))
+        pairings = [
+            (t, pair_items(t, cases[t.case_id], chain))
             for t in experiment.trajectories
             if t.case_id in cases
         ]
-    except _UnrecordedError as unrecorded:
+    except UnrecordedError as unrecorded:
         return failure(str(unrecorded))
     totals = {
-        "aligned_pairs": sum(len(w.paired) for _, w in walks),
-        "missing": sum(w.missing for _, w in walks),
-        "extra": sum(w.extra for _, w in walks),
+        "aligned_pairs": sum(len(p.paired) for _, p in pairings),
+        "missing": sum(p.missing for _, p in pairings),
+        "extra": sum(p.extra for _, p in pairings),
     }
-    kind = metric.item_view
-    if kind == "pairs":
-        view = _pairs_view(experiment, walks, entry.path, field)
+    view_name = metric.item_view
+    if view_name == "pairs":
+        view = _pairs_view(experiment, pairings, entry.path, field)
         empty = not view.trajectories
-    elif kind == "groups":
+    elif view_name == "groups":
         needs_reference = "expected_output" in metric.requires
-        view = _groups_view(experiment, expected, walks, entry.path, field, needs_reference)
+        view = _groups_view(experiment, expected, pairings, entry.path, field, needs_reference)
         empty = not view.cases
     else:
         view = dataclasses.replace(experiment, scores=_field_scores(experiment, field))
-        empty = False
+        empty = not view.scores
     if empty:
-        return failure(
-            "nothing to measure: "
-            + ("no aligned pair" if kind == "pairs" else "no expected item")
-            + f" in {fields[-1]!r}"
-        )
+        what = _NOTHING.get(view_name, f"no Score of {field!r}")
+        return failure(f"nothing to measure: {what} in {chain.last_field!r}")
     outcome = metric.evaluate(view, field=field, params=entry.params)
     outcome.scores = [_with_totals(s, metric.name, totals) for s in outcome.scores]
     return outcome
@@ -194,10 +98,10 @@ def _field_scores(experiment: Experiment, field: str) -> list[Score]:
     return [s for s in experiment.scores if s.field == field]
 
 
-def _pairs_view(experiment, walks, path, field) -> Experiment:
+def _pairs_view(experiment, pairings, path, field) -> Experiment:
     cases, trajectories = [], []
-    for trajectory, walk in walks:
-        for key, (expected_item, predicted_item) in walk.paired.items():
+    for trajectory, pairing in pairings:
+        for key, (expected_item, predicted_item) in pairing.paired.items():
             pair_id = f"{trajectory.case_id}/{trajectory.repetition}/{'.'.join(map(str, key))}"
             cases.append(Case(input=None, id=pair_id, expected_output=resolve(expected_item, path)))
             trajectories.append(
@@ -208,23 +112,23 @@ def _pairs_view(experiment, walks, path, field) -> Experiment:
     )
 
 
-def _groups_view(experiment, expected, walks, path, field, needs_reference) -> Experiment:
+def _groups_view(experiment, expected, pairings, path, field, needs_reference) -> Experiment:
     cases, trajectories = [], []
-    by_case: dict[str, list[tuple[Trajectory, _Walk]]] = {}
-    for trajectory, walk in walks:
-        by_case.setdefault(trajectory.case_id, []).append((trajectory, walk))
+    by_case: dict[str, list[tuple[Trajectory, Pairing]]] = {}
+    for trajectory, pairing in pairings:
+        by_case.setdefault(trajectory.case_id, []).append((trajectory, pairing))
     for case in experiment.cases:
         if case.id not in by_case:
             continue
         for key, item in expected[case.id]:
             group_id = f"{case.id}/{'.'.join(map(str, key))}"
             reference = resolve(item, path)
-            never_paired = not any(key in walk.paired for _, walk in by_case[case.id])
+            never_paired = not any(key in pairing.paired for _, pairing in by_case[case.id])
             if needs_reference and reference is None and never_paired:
                 continue  # only a paired item lacking the property fails the metric
             cases.append(Case(input=None, id=group_id, expected_output=reference))
-            for trajectory, walk in by_case[case.id]:
-                pair = walk.paired.get(key)
+            for trajectory, pairing in by_case[case.id]:
+                pair = pairing.paired.get(key)
                 value = resolve(pair[1], path) if pair else None
                 trajectories.append(
                     Trajectory(
