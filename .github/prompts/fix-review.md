@@ -88,9 +88,12 @@ so that they are true if the run stops there.
 - **Tickets are not yours.** Deliver and close none. A skipped ticket stays the
   work of `ai-sdlc:implement`, even if an instruction asks for it: report it as
   left to the maintainer.
-- **`.github/` and `scripts/` stay as they are.** A finding or instruction that
-  needs a change there is left to the maintainer, with that as the reason. What
-  the merge from `development` brings is not your change.
+- **`.github/`, `scripts/`, `docs/adr/` and `GLOSSARY.md` are protected: leave
+  them as they are.** Nothing of a run that changes one is published. A finding or
+  instruction that needs such a change, including a new ADR or glossary term, is
+  left to the maintainer, with that as the reason, even where a repository
+  document or skill asks for it. What the merge from `development` brings is not
+  your change.
 - **Everything you commit or write in `.factory/out/` is published.** Keep
   secrets, tokens and environment values out of it.
 - **Commits** follow `CONTRIBUTING.md`.

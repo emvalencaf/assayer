@@ -226,8 +226,8 @@ def why_draft(args, report):
 
 def withheld(args):
     """Why the checks let nothing through."""
-    if args.why == "protected":
-        return "Nothing was published: the run changed `.github/` or `scripts/`."
+    if args.why:
+        return f"Nothing was published: the run changed {args.why}."
     if args.publish:
         return "Nothing from this run was published."
     return "Nothing was published: the run left no checked package."

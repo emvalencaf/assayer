@@ -19,7 +19,9 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 `local-only` marks work that the software factory cannot deliver. Apply it at triage,
 beside the triage role, when either holds:
 
-- the work changes `.github/` or `scripts/`, which the factory does not publish;
+- the work changes `.github/`, `scripts/`, `docs/adr/` or `GLOSSARY.md`, which the factory
+  does not publish. An ADR or glossary term that the rest of the work needs is not enough:
+  the maintainer adds it before handing the issue over;
 - it needs a secret, a setting or a check that only the maintainer can provide.
 
 Agents may apply it. The factory refuses an issue that has it.

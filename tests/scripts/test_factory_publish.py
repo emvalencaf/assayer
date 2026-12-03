@@ -248,7 +248,7 @@ def test_the_comment_says_how_the_run_ended(run, repo, facts, outcome):
 @pytest.mark.parametrize(
     "why, outcome",
     [
-        ("protected", "the run changed `.github/` or `scripts/`"),
+        ("`docs/adr/`, `GLOSSARY.md`", "the run changed `docs/adr/`, `GLOSSARY.md`."),
         ("", "Nothing from this run was published."),
     ],
 )

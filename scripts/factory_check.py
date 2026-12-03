@@ -5,9 +5,10 @@
 """Decide whether the work of an implement run may be published.
 
 Nothing is published when a secret is found in a commit to be pushed or in a text, or when
-the run changed ``.github/`` or ``scripts/``. The ``publish`` step output says which. ``why``
-names the protected folders only: a finding is not announced, because the logs and comments
-of a public repository are public. ``--findings`` receives it, for the private alert.
+the run changed a protected path. The ``publish`` step output says which. ``why`` names the
+protected paths the run changed, from the fixed list only: a finding is not announced, because
+the logs and comments of a public repository are public. ``--findings`` receives it, for the
+private alert.
 
 ``pack`` runs after the agent and writes the package that leaves its job. ``unpack`` runs in
 the publishing job, which fetches the package and examines it again.
@@ -23,7 +24,8 @@ from pathlib import Path
 import factory_github as github
 from secret_detector import redact
 
-PROTECTED = (".github", "scripts")
+# a folder ends in "/"
+PROTECTED = (".github/", "scripts/", "docs/adr/", "GLOSSARY.md")
 TEXTS = ("report.json", "handoff.md", "pr-title.txt", "pr-body.md")
 
 
@@ -58,14 +60,13 @@ def secrets_in(sources):
 
 
 def changed(tree, head):
-    names = git(
-        "diff-tree", "-r", "--no-renames", "--name-only", "-z", tree, head, "--", *PROTECTED
-    )
-    return set(names.split("\0")) - {""}
+    """The protected paths that differ between the two, in the order of the list."""
+    diff = ("diff-tree", "-r", "--no-renames", "--name-only", "-z", tree, head, "--")
+    return [path for path in PROTECTED if git(*diff, path.rstrip("/"))]
 
 
 def changed_by_the_run(head, start, dev):
-    """Protected files that are not as the branch had them or, once merged, as the merge does."""
+    """Protected paths that are not as the branch had them or, once merged, as the merge does."""
     if git("rev-list", dev, f"^{head}").strip():
         return changed(start, head)
     # exit 1 means conflicts: the tree is still written
@@ -78,7 +79,7 @@ def examine(args, head, out):
     found = secrets_in([*new_objects(head, args.start, args.dev), *texts(out)])
     protected = changed_by_the_run(head, args.start, args.dev)
     publish = not found and not protected
-    why = "protected" if protected and not found else ""
+    why = "" if found else ", ".join(f"`{path}`" for path in protected)
     github.write_outputs(publish="true" if publish else "false", why=why)
     return found, publish
 

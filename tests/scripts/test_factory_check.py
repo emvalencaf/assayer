@@ -1,4 +1,4 @@
-"""What may leave the runner: no secret, and no change of the run to .github/ or scripts/."""
+"""What may leave the runner: no secret, and no change of the run to a protected path."""
 
 import json
 
@@ -13,11 +13,12 @@ TOKEN = "ghp_" + "a1B2" * 9
 
 @pytest.fixture
 def repo(tmp_path):
-    """development with one file in each protected folder, and the branch cut from it."""
+    """development with a file in each protected path, and the branch cut from it."""
     path = tmp_path / "repo"
     path.mkdir()
     git("init", "-q", "--initial-branch=development", cwd=path)
-    commit(path, {"scripts/tool": "one\n", ".github/ci": "one\n", ".gitignore": ".factory/\n"})
+    protected = ("scripts/tool", ".github/ci", "docs/adr/0001.md", "GLOSSARY.md")
+    commit(path, {**dict.fromkeys(protected, "one\n"), ".gitignore": ".factory/\n"})
     git("switch", "-q", "-c", BRANCH, cwd=path)
     return path
 
@@ -124,15 +125,49 @@ def test_a_linked_text_is_not_read(run, repo):
     assert not (package / "out" / "handoff.md").exists()
 
 
-@pytest.mark.parametrize("path", ["scripts/tool", ".github/ci", ".github/workflows/new.yml"])
-def test_a_change_of_the_run_to_a_protected_folder_publishes_nothing(run, repo, path):
+@pytest.mark.parametrize(
+    "path, named",
+    [
+        ("scripts/tool", "scripts/"),
+        (".github/ci", ".github/"),
+        (".github/workflows/new.yml", ".github/"),
+        ("docs/adr/0001.md", "docs/adr/"),
+        ("docs/adr/0002.md", "docs/adr/"),
+        ("GLOSSARY.md", "GLOSSARY.md"),
+    ],
+)
+def test_a_change_of_the_run_to_a_protected_path_publishes_nothing(run, repo, path, named):
     base = sha(repo, "HEAD")
     commit(repo, {path: "two\n"})
 
     outputs, package = pack(run, repo, base, base)
 
-    assert outputs == {"publish": "false", "why": "protected"}
+    assert outputs == {"publish": "false", "why": f"`{named}`"}
     assert not package.exists()
+
+
+@pytest.mark.parametrize("path", ["docs/adr/0001.md", "GLOSSARY.md"])
+def test_deleting_a_protected_file_publishes_nothing(run, repo, path):
+    base = sha(repo, "HEAD")
+    (repo / path).unlink()
+    commit(repo, {})
+
+    assert pack(run, repo, base, base)[0]["publish"] == "false"
+
+
+def test_every_protected_path_the_run_changed_is_named_once(run, repo):
+    base = sha(repo, "HEAD")
+    commit(repo, {"GLOSSARY.md": "two\n", "scripts/tool": "two\n", "scripts/new": "new\n"})
+
+    assert pack(run, repo, base, base)[0]["why"] == "`scripts/`, `GLOSSARY.md`"
+
+
+@pytest.mark.parametrize("path", ["docs/guide.md", "docs/adr-notes.md", "src/GLOSSARY.md"])
+def test_a_path_that_only_resembles_a_protected_one_is_published(run, repo, path):
+    base = sha(repo, "HEAD")
+    commit(repo, {path: "new\n"})
+
+    assert pack(run, repo, base, base)[0]["publish"] == "true"
 
 
 def test_the_maintainers_commits_and_development_do_not_count(run, repo):
@@ -198,7 +233,7 @@ def test_undoing_what_development_brought_is_a_change_of_the_run(run, repo, path
     else:
         commit(repo, {path: content})
 
-    assert pack(run, repo, start, dev)[0] == {"publish": "false", "why": "protected"}
+    assert pack(run, repo, start, dev)[0] == {"publish": "false", "why": "`scripts/`"}
 
 
 def test_the_second_check_hands_its_findings_to_the_alert(run, repo, tmp_path):
