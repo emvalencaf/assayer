@@ -136,7 +136,7 @@ def make_score_std(of: str | None = None) -> Metric:
             statistics.stdev(values) if len(values) > 1 else 0.0 for values in by_case.values()
         )
 
-    return Metric(name="score_std", level="experiment", fn=score_std)
+    return Metric(name="score_std", level="experiment", fn=score_std, item_view="scores")
 
 
 def make_pass_hat_k(
@@ -180,7 +180,7 @@ def make_pass_hat_k(
             all(value >= threshold for value in values) for values in by_case.values()
         )
 
-    return Metric(name=name, level="experiment", fn=pass_hat_k)
+    return Metric(name=name, level="experiment", fn=pass_hat_k, item_view="scores")
 
 
 def register_consistency_metrics(registry) -> None:
@@ -210,6 +210,7 @@ def register_consistency_metrics(registry) -> None:
                     level="experiment",
                     fn=_mean_over_cases(per_case),
                     requires=requires,
+                    item_view="groups",
                 )
             )
     registry.register(make_score_std())

@@ -102,7 +102,7 @@ class TestInvalidMaps:
             ({"a": [{"exact_match": {}, "f1": {}}]}, "'a'.*one metric"),
             ({"a": ["exact_match", "exact_match"]}, "listed twice"),
             ({"a..b": ["exact_match"]}, "invalid field path"),
-            ({"a": ["bleu"], "b": {"properties": {"c": ["bleu"]}}}, "trajectory-level"),
+            ({"a": ["bleu"], "b": {"properties": {"c": ["bleu"]}}}, "best_match"),
             ({"a": ["exact_match", {"f1": {}}, "bleu"]}, None),
             ({"a": {"align": "fuzzy", "properties": {"b": ["exact_match"]}}}, "align"),
             ({"a": {"align": "key", "properties": {"b": ["exact_match"]}}}, "key"),

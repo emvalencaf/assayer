@@ -13,7 +13,7 @@ from assayer.alignment import (
 from assayer.metrics import MetricOutcome
 from assayer.models import Case, EvaluationFailure, Experiment, Score, Trajectory
 from assayer.path import resolve
-from assayer.runner.field_map.field_metric import FieldMetric
+from assayer.runner.field_map.field_metric import FieldMetric, is_experiment_level
 from assayer.runner.field_map.list_field import ListSpec
 
 LIST_SCORES = ("list_precision", "list_recall", "list_f1")
@@ -161,6 +161,8 @@ def _score_item(
     item_trajectory, item_case = _cut(trajectory, case, predicted, expected)
     outcome = MetricOutcome()
     for child in properties:
+        if is_experiment_level(child):
+            continue  # an item has no corpus: the Runner scores it over the aligned pairs
         result = score_field(child, item_trajectory, item_case, prefix=field)
         outcome.scores.extend(result.scores)
         outcome.failures.extend(result.failures)
@@ -173,6 +175,8 @@ def _similarity(item: MetricOutcome, spec: ListSpec, field: str) -> float:
     values = []
     for child in spec.properties:
         child_field = f"{field}.{child.path}"
+        if is_experiment_level(child):
+            continue
         wanted = "list_f1" if isinstance(child, ListSpec) else child.metric.name
         values.extend(s.value for s in item.scores if s.field == child_field and s.name == wanted)
     return sum(values) / len(values) if values else 0.0
