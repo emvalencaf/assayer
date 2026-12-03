@@ -5,7 +5,7 @@
 """Take a labelled issue into the factory, and let it go when the run ends.
 
 ``admit`` runs when the maintainer's label is applied. It writes the ``admitted`` step
-output: only an admitted spec is worked on. One run goes at a time and one waits for it, so
+output: only an admitted issue is worked on. One run goes at a time and one waits for it, so
 a third is refused here, before it reaches the queue of GitHub, which would cancel the
 waiting one.
 
@@ -29,15 +29,20 @@ def by_maintainer(args):
 
 
 def refusal(args, issue):
-    """Why this spec cannot be taken, or None."""
+    """Why this issue cannot be taken, or None."""
     if not by_maintainer(args):
         return f"only the maintainer may apply `{IMPLEMENT}` or re-run the factory"
     if issue["user"]["login"] != args.owner:
-        return "this spec was not written by the maintainer"
+        return "this issue was not written by the maintainer"
+    if parent := issue.get("parent_issue_url"):
+        number = parent.rsplit("/", 1)[-1]
+        return f"it is a sub-issue of #{number}, and only an issue without a parent is taken"
+    if "local-only" in github.labels_of(issue):
+        return "it has `local-only`, so only a local session can deliver it"
     if "ready-for-agent" not in github.labels_of(issue):
-        return "the spec does not have `ready-for-agent`"
+        return "the issue does not have `ready-for-agent`"
     if IN_PROGRESS in github.labels_of(issue):
-        return f"the factory has already taken this spec (`{IN_PROGRESS}`)"
+        return f"the factory has already taken this issue (`{IN_PROGRESS}`)"
     return None
 
 
@@ -84,19 +89,16 @@ def take(args, label, what):
 
 def admit(args):
     issue = github.get(f"repos/{args.repo}/issues/{args.number}")
-    if "spec" not in github.labels_of(issue):
-        github.write_outputs(admitted="false")
-        return
     if reason := refusal(args, issue):
-        refuse(args, IMPLEMENT, "spec", reason)
+        refuse(args, IMPLEMENT, "issue", reason)
         return
-    others = take(args, IMPLEMENT, "spec")
+    others = take(args, IMPLEMENT, "issue")
     if others is None:
         return
     github.write_outputs(admitted="true")
     tickets = github.sub_issues(args.repo, args.number)
-    why = "the spec has sub-issues" if tickets else "the spec has no sub-issues"
-    start = f"The factory took this spec. It runs `{github.skill_of(tickets)}`, since {why}."
+    why = "it has sub-issues" if tickets else "it has no sub-issues"
+    start = f"The factory took this issue. It runs `{github.skill_of(tickets)}`, since {why}."
     if others:
         start += f" It waits for the run of #{others[0]} to end."
     github.comment(args.repo, args.number, start)

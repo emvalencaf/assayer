@@ -519,9 +519,9 @@ CHAPTERS = [
         "nothing is left to decide. An issue already in the backlog goes through "
         "<code>/triage</code>, which may grill it or write the agent brief; the maintainer may "
         "decide it needs a map instead. Manual work is the default. The factory takes only an "
-        "issue labelled <code>spec</code> and <code>ready-for-agent</code> to which the "
-        "maintainer adds <code>ai-sdlc:implement</code>. Spec and tickets are not always "
-        "needed. These skills come from <code>mattpocock/skills</code>.",
+        "issue labelled <code>ready-for-agent</code> to which the maintainer adds "
+        "<code>ai-sdlc:implement</code>, and refuses a sub-issue or an issue labelled "
+        "<code>local-only</code>. Spec and tickets are not always needed. These skills come from <code>mattpocock/skills</code>.",
         "example": f"{link('issues/52', '#52')} came in through triage and was split into "
         f"{link('issues/99', '#99')} and {link('issues/100', '#100')}.",
     },
