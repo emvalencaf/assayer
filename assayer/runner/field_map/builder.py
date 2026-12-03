@@ -8,10 +8,11 @@ from assayer.metrics.metric import MetricLevel
 from assayer.runner.field_map.field_metric import FieldMetric
 from assayer.runner.field_map.list_field import ALIGNMENTS, ListField, ListSpec
 
+LEVELS: tuple[MetricLevel, ...] = ("trajectory", "experiment")
+
 
 def build_field_map(
     field_metrics: Mapping[str, Sequence[Any] | ListField] | None,
-    levels: tuple[MetricLevel, ...] = ("trajectory", "experiment"),
 ) -> list[FieldMetric | ListSpec]:
     """Validate a field map and flatten it into (Field, metric, parameters) pairs.
 
@@ -19,8 +20,6 @@ def build_field_map(
         field_metrics: Maps a dotted path to a list whose entries are a Metric, or
             a `(Metric, params)` pair with the parameters for that Field only; or
             to a `ListField` for a list of objects.
-        levels: The levels a metric may have. The properties of a list item admit
-            trajectory-level metrics only, as an item has no corpus to be scored over.
 
     Returns:
         The pairs, in map order; a `ListSpec` for each list Field.
@@ -32,7 +31,8 @@ def build_field_map(
             under one path, or a metric's level is not allowed (a Field is cut out of
             a Trajectory's output, or of all of an Experiment's); or a `ListField` has an
             unknown `align`, a "key" alignment without `key`, a `threshold` outside [0, 1], or a
-            "best_match" alignment without properties.
+            "best_match" alignment without a trajectory-level property or nested list to
+            compare items by.
     """
     if field_metrics is None:
         return []
@@ -56,10 +56,10 @@ def build_field_map(
                 )
             if not isinstance(params, Mapping):
                 raise TypeError(f"field {path!r}: parameters of {metric.name!r} must be a mapping")
-            if metric.level not in levels:
+            if metric.level not in LEVELS:
                 raise ValueError(
                     f"field {path!r}: metric {metric.name!r} must be "
-                    f"{' or '.join(levels)}-level, not {metric.level!r}"
+                    f"{' or '.join(LEVELS)}-level, not {metric.level!r}"
                 )
             if any(
                 isinstance(p, FieldMetric) and p.path == path and p.metric.name == metric.name
@@ -82,10 +82,17 @@ def _build_list(path: str, spec: ListField) -> ListSpec:
         isinstance(spec.threshold, (int, float)) and 0 <= spec.threshold <= 1
     ):
         raise ValueError(f"field {path!r}: threshold must be a number between 0 and 1")
-    properties = build_field_map(spec.properties, levels=("trajectory",))
-    if spec.align == "best_match" and not properties:
-        raise ValueError(f"field {path!r}: best_match needs properties to compare items by")
+    properties = build_field_map(spec.properties)
+    if spec.align == "best_match" and not any(_gives_similarity(p) for p in properties):
+        raise ValueError(
+            f"field {path!r}: best_match needs properties to compare items by, a "
+            "trajectory-level metric or a nested list; corpus and consistency metrics take no part"
+        )
     return ListSpec(path, spec.align, spec.key, float(spec.threshold), properties)
+
+
+def _gives_similarity(entry: FieldMetric | ListSpec) -> bool:
+    return isinstance(entry, ListSpec) or entry.metric.level == "trajectory"
 
 
 def metrics_of(entries: Sequence[FieldMetric | ListSpec]) -> list[Metric]:

@@ -144,11 +144,11 @@ class TestPerField:
         assert experiment.scores == []
         assert [(f.metric, f.field) for f in experiment.failures] == [("accuracy", "label")]
 
-    def test_a_corpus_metric_cannot_score_the_properties_of_list_items(self):
+    def test_a_corpus_metric_alone_cannot_drive_a_best_match_of_list_items(self):
         acc = _registry().get("accuracy")
 
-        with pytest.raises(ValueError, match="trajectory-level"):
+        with pytest.raises(ValueError, match="best_match"):
             Runner(
                 lambda i: {},
-                field_metrics={"items": ListField(properties={"label": [acc]}, align="positional")},
+                field_metrics={"items": ListField(properties={"label": [acc]})},
             )
