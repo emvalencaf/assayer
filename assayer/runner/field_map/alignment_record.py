@@ -12,10 +12,9 @@ from typing import Any
 from assayer.alignment import Alignment
 from assayer.models import Experiment, Score, Trajectory
 
-SIMILARITY_NAME = "list_f1"
+_NAMES = ("list_precision", "list_recall", "list_f1")
+SIMILARITY_NAME = _NAMES[-1]
 """Name of the record Score that stands for a list when the items of its parent are compared."""
-
-_NAMES = ("list_precision", "list_recall", SIMILARITY_NAME)
 
 Index = dict[tuple, dict]
 

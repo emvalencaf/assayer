@@ -3,7 +3,7 @@
 import dataclasses
 from typing import Any
 
-from assayer.models import Case, Experiment, Trajectory
+from assayer.models import Case, Trajectory
 from assayer.path import resolve
 from assayer.runner.field_map import alignment_record
 from assayer.runner.field_map.list_field import ListSpec
@@ -40,7 +40,7 @@ class ListChain:
     Args:
         specs: The ListSpec of each level, outermost first.
         fields: The dotted Field of each level, as in the `field` of its Scores.
-        index: The recorded Alignments, see `alignment_index`.
+        index: The recorded Alignments, see `alignment_record.read`.
     """
 
     specs: tuple[ListSpec, ...]
@@ -62,11 +62,6 @@ class ListChain:
     def last_field(self) -> str:
         """The dotted Field of the list whose items are scored."""
         return self.fields[-1]
-
-
-def alignment_index(experiment: Experiment) -> Index:
-    """Each recorded Alignment, by (case, repetition, list field, enclosing pairs)."""
-    return alignment_record.read(experiment)
 
 
 def expected_items(container: Any, chain: ListChain, key: Key = (), level: int = 0):

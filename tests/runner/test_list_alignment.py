@@ -7,9 +7,7 @@ import pytest
 from assayer.metrics import Metric, register_field_metrics
 from assayer.models import Case, Dataset
 from assayer.registries import Registry
-from assayer.runner import ListField, Runner
-from assayer.runner.field_map.loader import parse_field_map
-from assayer.runner.field_map.schema import schema_to_field_map
+from assayer.runner import ListField, Runner, parse_field_map, schema_to_field_map
 
 
 def _exact(trajectory, case):

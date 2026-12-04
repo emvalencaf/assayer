@@ -10,13 +10,13 @@ import dataclasses
 from assayer.metrics import MetricOutcome
 from assayer.models import Case, EvaluationFailure, Experiment, Score, Trajectory
 from assayer.path import resolve
+from assayer.runner.field_map import alignment_record
 from assayer.runner.field_map.field_metric import FieldMetric, is_experiment_level
 from assayer.runner.field_map.item_walk import (
     LackingError,
     ListChain,
     Pairing,
     UnrecordedError,
-    alignment_index,
     expected_items,
     pair_items,
 )
@@ -36,7 +36,7 @@ def score_experiment_items(spec: ListSpec, experiment: Experiment) -> list[Metri
     Returns:
         One outcome per Experiment-level property, in map order.
     """
-    chain = ListChain((spec,), (spec.path,), alignment_index(experiment))
+    chain = ListChain((spec,), (spec.path,), alignment_record.read(experiment))
     return _visit(chain, experiment)
 
 

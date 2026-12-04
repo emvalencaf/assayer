@@ -3,7 +3,7 @@
 import pytest
 
 from assayer.alignment import Alignment
-from assayer.models import Experiment, Trajectory
+from assayer.models import Experiment, Score, Trajectory
 from assayer.runner.field_map import alignment_record
 
 TRAJECTORY = Trajectory(case_id="c1", repetition=2, final_output=None)
@@ -62,7 +62,6 @@ def test_nest_and_merge_keep_each_inner_alignment_under_its_outer_pair():
 
 
 def test_a_score_without_metadata_is_not_read_as_a_record():
-    plain = _create([(0, 0)], 1, 1)[2]
-    plain = type(plain)(name="list_f1", value=1.0, field="items.tags", target_id="c1")
+    plain = Score(name="list_f1", value=1.0, field="items.tags", target_id="c1")
 
     assert alignment_record.read(_experiment([plain])) == {}
