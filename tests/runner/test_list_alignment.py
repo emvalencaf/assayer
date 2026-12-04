@@ -1,10 +1,15 @@
 """Tests for the Alignment of list Fields through the Runner's field map."""
 
+from typing import ClassVar
+
 import pytest
 
-from assayer.metrics import Metric
+from assayer.metrics import Metric, register_field_metrics
 from assayer.models import Case, Dataset
+from assayer.registries import Registry
 from assayer.runner import ListField, Runner
+from assayer.runner.field_map.loader import parse_field_map
+from assayer.runner.field_map.schema import schema_to_field_map
 
 
 def _exact(trajectory, case):
@@ -191,3 +196,86 @@ class TestRepetition:
 
         failures = [f for f in experiment.failures if f.metric == "list_alignment"]
         assert sorted(f.repetition for f in failures) == [0, 1]
+
+
+def _list_f1_metric():
+    registry = Registry()
+    register_field_metrics(registry)
+    return registry.get("list_f1")
+
+
+class TestListF1OnAnItemProperty:
+    """The built-in `list_f1` metric and the Alignment summary Score share a name."""
+
+    EXPECTED: ClassVar[list] = [{"tags": ["a", "b"]}, {"tags": ["c"]}]
+    PREDICTED: ClassVar[list] = [{"tags": ["a"]}, {"tags": ["c"]}]
+
+    def test_a_hand_built_map_scores_the_metric_as_the_mean_over_the_pairs(self):
+        scores = _by_name(
+            _score(
+                self.EXPECTED,
+                self.PREDICTED,
+                properties={"tags": [_list_f1_metric()]},
+            )
+        )
+
+        assert scores["items.tags", "list_f1"].value == pytest.approx((2 / 3 + 1) / 2)
+        assert scores["items.tags", "list_f1"].metadata == {"aligned_pairs": 2}
+        assert scores["items", "list_f1"].value == 1.0
+        assert scores["items", "list_f1"].metadata["alignment"]["pairs"] == [[0, 0], [1, 1]]
+
+    def test_a_drafted_map_scores_the_same(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"tags": {"type": "array", "items": {"type": "string"}}},
+                    },
+                }
+            },
+        }
+        field_map = parse_field_map(schema_to_field_map(schema).spec)
+        case = Case(input="x", id="c1", expected_output={"items": [{"tags": ["a"]}]})
+
+        experiment = Runner(field_metrics=field_map).score(
+            Dataset("d", [case]), [{"items": [{"tags": ["a"]}]}]
+        )
+
+        scores = _by_name(experiment)
+        assert experiment.failures == []
+        assert scores["items.tags", "list_f1"].value == 1.0
+        assert scores["items", "list_f1"].metadata["alignment"]["pairs"] == [[0, 0]]
+
+    def test_under_a_nested_list_the_metric_is_the_mean_and_the_summary_is_nested(self):
+        inner = ListField(properties={"tags": [_list_f1_metric()]})
+        expected = [{"groups": [{"tags": ["a", "b"]}, {"tags": ["c"]}]}]
+        predicted = [{"groups": [{"tags": ["a"]}, {"tags": ["c"]}]}]
+
+        scores = _by_name(_score(expected, predicted, properties={"groups": inner}))
+
+        tags = scores["items.groups.tags", "list_f1"]
+        assert tags.value == pytest.approx((2 / 3 + 1) / 2)
+        assert tags.metadata == {"aligned_pairs": 1}
+        groups = scores["items.groups", "list_f1"]
+        assert groups.metadata["alignments"] == [
+            {
+                "pairs": [[0, 0], [1, 1]],
+                "unmatched_expected": [],
+                "unmatched_predicted": [],
+                "within": [[0, 0]],
+            }
+        ]
+
+    def test_the_list_of_a_field_only_receives_the_scores_of_that_list(self):
+        scores = _score(
+            self.EXPECTED, self.PREDICTED, properties={"tags": [_list_f1_metric()]}
+        ).scores
+
+        assert [s.name for s in scores if s.field == "items"] == [
+            "list_precision",
+            "list_recall",
+            "list_f1",
+        ]

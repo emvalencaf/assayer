@@ -33,18 +33,30 @@ def score_field(
     Returns:
         The Scores and evaluation failures, with their `field` set to the full path.
     """
+    return _score_entry(entry, trajectory, case, prefix)[0]
+
+
+def _score_entry(
+    entry: FieldMetric | ListSpec, trajectory: Trajectory, case: Case, prefix: str = ""
+) -> tuple[MetricOutcome, list[Score]]:
+    """Score an entry, and say which of its Scores are Alignment records.
+
+    A Score is an Alignment record when it came from a `ListSpec`: the name
+    `list_f1` alone does not tell, a metric of that name scores a scalar list.
+    """
     field = f"{prefix}.{entry.path}" if prefix else entry.path
     predicted = resolve(trajectory.final_output, entry.path)
     expected = resolve(case.expected_output, entry.path)
     if isinstance(entry, ListSpec):
         return _score_list(entry, trajectory, case, field, predicted, expected)
     item_trajectory, item_case = _cut(trajectory, case, predicted, expected)
-    return entry.metric.evaluate(
+    outcome = entry.metric.evaluate(
         item_trajectory,
         item_case,
         field=field,
         params=entry.params,
     )
+    return outcome, []
 
 
 def score_experiment_field(entry: FieldMetric, experiment: Experiment) -> MetricOutcome:
@@ -93,30 +105,23 @@ def _score_list(
     field: str,
     predicted: Any,
     expected: Any,
-) -> MetricOutcome:
+) -> tuple[MetricOutcome, list[Score]]:
     if not isinstance(expected, list):
         error = (
             "missing required input: expected_output"
             if expected is None
             else (f"expected_output must be a list, got {type(expected).__name__}")
         )
-        return MetricOutcome(
-            failures=[
-                EvaluationFailure(
-                    "list_alignment",
-                    error,
-                    trajectory.case_id,
-                    field,
-                    repetition=trajectory.repetition,
-                )
-            ]
+        failure = EvaluationFailure(
+            "list_alignment", error, trajectory.case_id, field, repetition=trajectory.repetition
         )
+        return MetricOutcome(failures=[failure]), []
     if not isinstance(predicted, list):
         predicted = []  # no answer, or not a list: nothing was predicted
 
-    cache: dict[tuple[int, int], MetricOutcome] = {}
+    cache: dict[tuple[int, int], tuple[MetricOutcome, list[Score]]] = {}
 
-    def outcome_of(e: int, p: int) -> MetricOutcome:
+    def outcome_of(e: int, p: int) -> tuple[MetricOutcome, list[Score]]:
         if (e, p) not in cache:
             cache[e, p] = _score_item(
                 spec.properties, trajectory, case, field, predicted[p], expected[e]
@@ -124,22 +129,31 @@ def _score_list(
         return cache[e, p]
 
     def similarity(e: int, p: int) -> float:
-        return _similarity(outcome_of(e, p), spec, field)
+        return _similarity(outcome_of(e, p)[0], spec, field)
 
     alignment = _align(spec, expected, predicted, similarity)
 
     outcome = MetricOutcome()
-    for item in cache.values():  # every pair tried to align costs, paired or not
+    for item, _ in cache.values():  # every pair tried to align costs, paired or not
         outcome.add_judge(item)
-    grouped: dict[tuple[str | None, str], list[Score]] = defaultdict(list)
+    grouped: dict[tuple[str | None, str, bool], list[Score]] = defaultdict(list)
     for e, p in alignment.pairs:
-        item = outcome_of(e, p)
+        item, item_records = outcome_of(e, p)
         outcome.failures.extend(item.failures)
+        record_ids = {id(r) for r in item_records}
         for score in item.scores:
-            grouped[score.field, score.name].append(_within(score, [e, p]))
-    outcome.scores.extend(_mean(group, trajectory) for group in grouped.values())
-    outcome.scores.extend(_list_scores(alignment, len(expected), len(predicted), field, trajectory))
-    return outcome
+            is_record = id(score) in record_ids
+            tagged = _within(score, [e, p]) if is_record else score
+            grouped[score.field, score.name, is_record].append(tagged)
+    records = [
+        _mean(g, trajectory, is_record) for (_, _, is_record), g in grouped.items() if is_record
+    ]
+    outcome.scores.extend(
+        _mean(g, trajectory, is_record) for (_, _, is_record), g in grouped.items() if not is_record
+    )
+    records.extend(_list_scores(alignment, len(expected), len(predicted), field, trajectory))
+    outcome.scores.extend(records)
+    return outcome, records
 
 
 def _align(spec: ListSpec, expected: list, predicted: list, similarity) -> Alignment:
@@ -157,17 +171,19 @@ def _score_item(
     field: str,
     predicted: Any,
     expected: Any,
-) -> MetricOutcome:
+) -> tuple[MetricOutcome, list[Score]]:
     item_trajectory, item_case = _cut(trajectory, case, predicted, expected)
     outcome = MetricOutcome()
+    records: list[Score] = []
     for child in properties:
         if is_experiment_level(child):
             continue  # an item has no corpus: the Runner scores it over the aligned pairs
-        result = score_field(child, item_trajectory, item_case, prefix=field)
+        result, child_records = _score_entry(child, item_trajectory, item_case, prefix=field)
         outcome.scores.extend(result.scores)
         outcome.failures.extend(result.failures)
         outcome.add_judge(result)
-    return outcome
+        records.extend(child_records)
+    return outcome, records
 
 
 def _similarity(item: MetricOutcome, spec: ListSpec, field: str) -> float:
@@ -183,18 +199,16 @@ def _similarity(item: MetricOutcome, spec: ListSpec, field: str) -> float:
 
 
 def _within(score: Score, pair: list[int]) -> Score:
-    """Tag a nested list-level Score with the pair of the outer list it was computed in."""
-    if score.name not in LIST_SCORES:
-        return score
+    """Tag a nested Alignment record with the pair of the outer list it was computed in."""
     alignments = score.metadata.get("alignments") or [score.metadata["alignment"]]
     tagged = [{**a, "within": [pair, *a.get("within", [])]} for a in alignments]
     return dataclasses.replace(score, metadata={"alignments": tagged})
 
 
-def _mean(scores: list[Score], trajectory: Trajectory) -> Score:
+def _mean(scores: list[Score], trajectory: Trajectory, is_record: bool) -> Score:
     first = scores[0]
     metadata: dict[str, Any] = {"aligned_pairs": len(scores)}
-    if first.name in LIST_SCORES:
+    if is_record:
         metadata = {"alignments": [a for s in scores for a in s.metadata["alignments"]]}
     return Score(
         name=first.name,
