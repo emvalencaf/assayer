@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
 from assayer.metrics import Metric
+from assayer.runner.field_map import alignment_record
 from assayer.runner.field_map.field_metric import FieldMetric
 
 Align = Literal["key", "best_match", "positional"]
@@ -74,7 +75,7 @@ class ListSpec:
     @property
     def similarity_name(self) -> str:
         """Name of the Score that stands for this entry when items are compared."""
-        return "list_f1"
+        return alignment_record.SIMILARITY_NAME
 
     def metrics(self) -> list[Metric]:
         """The metrics this entry applies, nested properties included."""

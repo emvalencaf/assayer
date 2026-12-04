@@ -13,10 +13,9 @@ from assayer.alignment import (
 from assayer.metrics import MetricOutcome
 from assayer.models import Case, EvaluationFailure, Experiment, Score, Trajectory
 from assayer.path import resolve
+from assayer.runner.field_map import alignment_record
 from assayer.runner.field_map.field_metric import FieldMetric, is_experiment_level
 from assayer.runner.field_map.list_field import ListSpec
-
-LIST_SCORES = ("list_precision", "list_recall", "list_f1")
 
 
 def score_field(
@@ -143,15 +142,19 @@ def _score_list(
         record_ids = {id(r) for r in item_records}
         for score in item.scores:
             is_record = id(score) in record_ids
-            tagged = _within(score, [e, p]) if is_record else score
+            tagged = alignment_record.nest(score, [e, p]) if is_record else score
             grouped[score.field, score.name, is_record].append(tagged)
     records = [
-        _mean(g, trajectory, is_record) for (_, _, is_record), g in grouped.items() if is_record
+        alignment_record.merge(g, trajectory)
+        for (_, _, is_record), g in grouped.items()
+        if is_record
     ]
     outcome.scores.extend(
-        _mean(g, trajectory, is_record) for (_, _, is_record), g in grouped.items() if not is_record
+        _mean(g, trajectory) for (_, _, is_record), g in grouped.items() if not is_record
     )
-    records.extend(_list_scores(alignment, len(expected), len(predicted), field, trajectory))
+    records.extend(
+        alignment_record.create(alignment, len(expected), len(predicted), field, trajectory)
+    )
     outcome.scores.extend(records)
     return outcome, records
 
@@ -193,23 +196,13 @@ def _similarity(item: MetricOutcome, spec: ListSpec, field: str) -> float:
         child_field = f"{field}.{child.path}"
         if is_experiment_level(child):
             continue
-        wanted = "list_f1" if isinstance(child, ListSpec) else child.metric.name
+        wanted = child.similarity_name
         values.extend(s.value for s in item.scores if s.field == child_field and s.name == wanted)
     return sum(values) / len(values) if values else 0.0
 
 
-def _within(score: Score, pair: list[int]) -> Score:
-    """Tag a nested Alignment record with the pair of the outer list it was computed in."""
-    alignments = score.metadata.get("alignments") or [score.metadata["alignment"]]
-    tagged = [{**a, "within": [pair, *a.get("within", [])]} for a in alignments]
-    return dataclasses.replace(score, metadata={"alignments": tagged})
-
-
-def _mean(scores: list[Score], trajectory: Trajectory, is_record: bool) -> Score:
+def _mean(scores: list[Score], trajectory: Trajectory) -> Score:
     first = scores[0]
-    metadata: dict[str, Any] = {"aligned_pairs": len(scores)}
-    if is_record:
-        metadata = {"alignments": [a for s in scores for a in s.metadata["alignments"]]}
     return Score(
         name=first.name,
         value=sum(s.value for s in scores) / len(scores),
@@ -217,32 +210,5 @@ def _mean(scores: list[Score], trajectory: Trajectory, is_record: bool) -> Score
         target=first.target,
         target_id=trajectory.case_id,
         repetition=trajectory.repetition,
-        metadata=metadata,
+        metadata={"aligned_pairs": len(scores)},
     )
-
-
-def _list_scores(
-    alignment: Alignment, n_expected: int, n_predicted: int, field: str, trajectory: Trajectory
-) -> list[Score]:
-    matched = len(alignment.pairs)
-    precision = matched / n_predicted if n_predicted else 1.0
-    recall = matched / n_expected if n_expected else 1.0
-    if not n_expected and not n_predicted:
-        f1 = 1.0
-    elif precision + recall:
-        f1 = 2 * precision * recall / (precision + recall)
-    else:
-        f1 = 0.0
-    return [
-        Score(
-            name=name,
-            value=value,
-            field=field,
-            target_id=trajectory.case_id,
-            repetition=trajectory.repetition,
-            metadata={"alignment": alignment.as_dict()},
-            comment=f"{matched} paired, {len(alignment.unmatched_expected)} missing, "
-            f"{len(alignment.unmatched_predicted)} extra",
-        )
-        for name, value in zip(LIST_SCORES, (precision, recall, f1), strict=True)
-    ]
