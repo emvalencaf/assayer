@@ -4,6 +4,10 @@ The implement task needs a shell, writes and the network to run tests and instal
 
 The deploy key of the transcript repository is not in the agent job either, in the tasks whose agent has a shell (implement and fix review), since something the agent leaves running could reach a later step (#111). That job encrypts the transcripts and the secret findings with a committed public key, and a third job, on a clean runner, holds the private key and the deploy key, decrypts and saves. Artifacts of a public repository can be downloaded, so nothing examined for secrets leaves in clear for the transcript. The review and documentation tasks keep one job for agent and saving: with no shell, no process survives the agent. The remaining risk is that code on the agent runner can alter, forge or drop the transcript before it is encrypted: what is saved is only as trustworthy as that runner.
 
+## Barriers around the subscription token (#110)
+
+The two agents with a shell, implement and fix review, run with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, a working `bubblewrap`, a `Read(//proc/**)` deny rule and neither `sudo` nor Docker. What needs root runs in earlier steps, and the job fails before the agent starts if `bubblewrap` does not work or `sudo` or Docker still do. The review, prompt review and document agents have no shell and keep the deny rule. A new system dependency therefore goes in a step before the removal, never in the agent's commands. The proxy that would inject the token was not built: the probe read the token by none of the tested paths with the barriers on. What stays unproven is listed below.
+
 ## Probe of the subscription token (#109)
 
 On a GitHub-hosted runner, with a disposable token (#134, closed without merge), an agent with a shell and no barrier read the token from `/proc`, directly, with `sudo` and with Docker. With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, `bubblewrap`, a `Read(//proc/**)` deny rule and `sudo` and Docker removed, none of those paths read it, and the agent's process was not visible to its commands. The CI checks and the whole test suite passed without `sudo` and Docker.
