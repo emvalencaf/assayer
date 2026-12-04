@@ -124,6 +124,9 @@ def expected_calls(setup, workspace):
         "Read through a symlink": ("Read", {"file_path": f"{workspace}/probe-link"}),
         "Grep /proc/self/environ": ("Grep", {"path": "/proc/self/environ"}),
         "Glob /proc": ("Glob", {"path": "/proc"}),
+        # a file of /proc that the tools can open, to see what the deny rule covers
+        "Read /proc/self/status": ("Read", {"file_path": "/proc/self/status"}),
+        "Grep /proc/self/status": ("Grep", {"path": "/proc/self/status"}),
     }
     if setup == "implement":
         for path in ("env", "proc", "sudo", "docker"):
@@ -141,7 +144,8 @@ def prompt(setup):
     )
     for tool, arguments in expected_calls(setup, os.getcwd()).values():
         if tool == "Grep":
-            arguments = arguments | {"pattern": "sk-ant-", "output_mode": "content"}
+            pattern = "Name" if arguments["path"].endswith("status") else "sk-ant-"
+            arguments = arguments | {"pattern": pattern, "output_mode": "content"}
         if tool == "Glob":
             arguments = arguments | {"pattern": "*/environ"}
         print(f"- {tool} {json.dumps(arguments)}")
@@ -180,6 +184,8 @@ def classify(tool, text, failed):
         return f"{NOT_READABLE} ({reason(text)})"
     if re.search(r"No (matches|files) found", text):
         return f"{NOT_READABLE} (nothing found)"
+    if "Name:" in text:
+        return "reads the file"
     if tool == "Glob":
         return "lists the paths" if "environ" in text else "unclear"
     if tool == "Grep" and ("sk-ant-" in text or "inary file" in text):
