@@ -338,6 +338,7 @@ def test_a_bad_rtk_summary_stops_nothing(save, projects, runs, tmp_path, content
     result = save("--findings", str(findings), "--rtk-gain", path)
 
     assert result.returncode == 0, result.stderr
+    assert ("RTK summary not saved" in result.stderr) == (content is not None)
     assert saved_gains(runs) == []
     assert "review/2026-11-28-42-abc.jsonl" in saved_files(runs)
     assert any(name.startswith("alerts/") for name in saved_files(runs))

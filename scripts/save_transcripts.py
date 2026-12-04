@@ -110,8 +110,11 @@ def read_gain(path):
             if type(summary.get(name)) in (int, float) and math.isfinite(summary[name])
         }
     except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError):
+        numbers = {}
+    if not numbers:
+        print("save_transcripts: RTK summary not saved", file=sys.stderr)
         return None
-    return json.dumps({"summary": numbers}) + "\n" if numbers else None
+    return json.dumps({"summary": numbers}) + "\n"
 
 
 def write_gain(clone, args, record):

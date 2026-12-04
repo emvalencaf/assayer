@@ -11,7 +11,6 @@
   - `Metric` gains `item_view` (`pairs`, the default, for a corpus; `groups` for consistency; `scores` for a metric that reads Scores), which a custom metric sets to say what it reads over list items.
 - The software factory's fix review task (#92): the maintainer applies `ai-sdlc:fix-review` to a pull request of the factory, and an agent fixes the findings of the latest code and prompt reviews, except those the maintainer refused on the pull request, and does what the maintainer asks there. The fixes are pushed without changing the draft or ready state, title or body, and no review starts. The report and the handoff are commented on the spec. It shares the queue of the implement task. The `ai-sdlc:fix-review` label has to be created in the repository, and the task has not run for real yet.
 - The factory tour (#121): an onboarding page with diagrams of the software factory, in `docs/factory-tour/`, published to GitHub Pages from `master` by `.github/workflows/pages.yml`, and linked from the README.
-
 - The implement and fix review tasks run the agent's shell commands through `rtk-oss` 1.3.0, pinned by SHA-256, with telemetry disabled, and save the numbers of each run's `rtk gain` summary to `assayer-runs` (#130). ADR 0003 records the risk of that binary. It has not run for real yet.
 
 ### Changed

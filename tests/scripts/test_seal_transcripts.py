@@ -212,3 +212,19 @@ def test_the_rtk_summary_travels_when_there_is_one(tmp_path, keys, content):
     copy = opened(tmp_path, keys) / "rtk-gain.json"
 
     assert (copy.read_text() if copy.exists() else None) == content
+
+
+@pytest.mark.parametrize(("content", "mode"), [("{}", 0o000), ("x" * 100_000, 0o600)])
+def test_an_rtk_summary_that_cannot_travel_does_not_stop_the_sealing(
+    agent, tmp_path, keys, content, mode
+):
+    summary = tmp_path / "rtk-gain.json"
+    summary.write_text(content)
+    summary.chmod(mode)
+
+    result = seal(tmp_path, keys[1], extra=["--rtk-gain", summary], GITHUB_TOKEN=JOB_TOKEN)
+
+    assert result.returncode == 0, result.stderr
+    folder = opened(tmp_path, keys)
+    assert not (folder / "rtk-gain.json").exists()
+    assert (folder / "projects" / PROJECT / "abc.jsonl").exists()

@@ -29,6 +29,8 @@ from save_transcripts import copy_session, examine_execution_file, read_findings
 
 KEY_VARIABLE = "ASSAYER_RUNS_TRANSCRIPT_KEY"
 PACKAGE = "transcript.cms"
+# a summary is a few hundred bytes
+GAIN_LIMIT = 64 * 1024
 
 
 def openssl(*args):
@@ -37,14 +39,28 @@ def openssl(*args):
         sys.exit(f"seal_transcripts: openssl cms {args[0]} failed: {done.stderr.strip()}")
 
 
+def copy_gain(source, target):
+    """Copy the RTK summary, unless it would put the transcript at risk."""
+    if not source or not source.is_file():
+        return
+    try:
+        with source.open("rb") as file:
+            content = file.read(GAIN_LIMIT + 1)
+    except OSError:
+        content = None
+    if content is None or len(content) > GAIN_LIMIT:
+        print("seal_transcripts: RTK summary left out", file=sys.stderr)
+        return
+    target.write_bytes(content)
+
+
 def collect(args, tree):
     """Copy what the saving job reads into the tree, with the job token taken out."""
     values = {"GITHUB_TOKEN": os.environ.get("GITHUB_TOKEN", "")}
     findings = examine_execution_file(args.execution_file, values) + read_findings(args.findings)
     if args.execution_file.is_file():
         shutil.copyfile(args.execution_file, tree / "execution.json")
-    if args.rtk_gain and args.rtk_gain.is_file():
-        shutil.copyfile(args.rtk_gain, tree / "rtk-gain.json")
+    copy_gain(args.rtk_gain, tree / "rtk-gain.json")
     for transcript in sorted(args.projects.glob("*/*.jsonl")):
         folder = tree / "projects" / transcript.parent.name
         for copy in copy_session(transcript, folder, transcript.stem):
