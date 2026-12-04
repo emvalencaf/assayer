@@ -198,7 +198,18 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
+# leftovers lists what was skipped, for the exits that come before finish.
+leftovers() {
+  local item
+  (( ${#SKIPPED[@]} )) || return 0
+  warn "still to do by hand:"
+  for item in "${SKIPPED[@]}"; do note "  - $item"; done
+}
+
 run_wizard() {
+
+# git reads the checkout this script is in, wherever it is called from
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 TOTAL_STAGES=6
 
@@ -240,16 +251,17 @@ fi
 
 stage "Before the merge: store the client ID and the private key"
 if confirm "Are FACTORY_APP_CLIENT_ID and FACTORY_APP_PRIVATE_KEY already stored?"; then
-  note "Skipping."
+  note "Skipping. If the downloaded .pem is still on disk, delete it now."
+  pause
 else
   open_url "https://github.com/settings/apps/$APP"
   step "Under 'About', copy the Client ID (not the App ID)."
   ask FACTORY_APP_CLIENT_ID "Paste the client ID:"
-  set_var FACTORY_APP_CLIENT_ID "$FACTORY_APP_CLIENT_ID"
+  gh variable set FACTORY_APP_CLIENT_ID -R "$REPO" --body "$FACTORY_APP_CLIENT_ID"
   step "Under 'Private keys', click 'Generate a private key': a .pem file is downloaded."
   note "From Windows, a WSL path looks like /mnt/c/Users/<you>/Downloads/<file>.pem"
   ask PEM "Path of the downloaded .pem:"
-  until [[ -f "$PEM" ]]; do
+  until PEM="${PEM/#\~/$HOME}" && [[ -f "$PEM" ]]; do
     warn "No file at: $PEM"
     ask PEM "Path of the downloaded .pem:"
   done
@@ -263,18 +275,28 @@ else
   fi
 fi
 say "Stored in $REPO:"
-gh variable list -R "$REPO" | grep FACTORY_APP || warn "FACTORY_APP_CLIENT_ID is missing"
-gh secret list -R "$REPO" | grep FACTORY_APP || warn "FACTORY_APP_PRIVATE_KEY is missing"
-pause "Both there? Press Enter"
+if ! gh variable list -R "$REPO" | grep FACTORY_APP_CLIENT_ID ||
+  ! gh secret list -R "$REPO" | grep FACTORY_APP_PRIVATE_KEY; then
+  warn "Both must be stored before the merge. Run this again."
+  leftovers
+  exit 1
+fi
+pause
 
 stage "Merge, then copy the secret alert workflow"
 say "Now merge the pull request of #90 into development."
 open_url "https://github.com/$REPO/pulls"
 pause "Merged? Press Enter"
+git fetch -q origin development
+if ! git show origin/development:.github/workflows/implement-session.yml |
+  grep -q FACTORY_APP_PRIVATE_KEY; then
+  warn "development does not use the App yet: merge first, then run this again."
+  leftovers
+  exit 1
+fi
 if confirm "Copy the alert workflow of origin/development to $RUNS_REPO now?"; then
   # the token needs the workflow scope: gh auth refresh -s workflow
   target="repos/$RUNS_REPO/contents/.github/workflows/secret-alert.yml"
-  git fetch -q origin development
   sha=$(gh api "$target" --jq .sha 2>/dev/null) || sha=""
   content=$(git show origin/development:.github/assayer-runs/secret-alert.yml | base64 -w0)
   gh api -X PUT "$target" --silent -f message="Update the secret alert workflow" \
@@ -302,6 +324,7 @@ note "is accepted. If it is not, do not widen the App's permissions without deci
 open_url "https://github.com/$REPO/actions"
 if ! confirm "Did all of it work on a real run?"; then
   warn "Stopping: keep the old token until a run is good. Run this again later."
+  leftovers
   exit 0
 fi
 
@@ -310,12 +333,16 @@ warn "This cannot be undone."
 open_url "https://github.com/settings/personal-access-tokens"
 step "Open the factory's fine-grained token and delete it."
 pause "Revoked? Press Enter"
-if confirm "Delete the FACTORY_TOKEN secret of $REPO?"; then
+if ! gh secret list -R "$REPO" | grep -q '^FACTORY_TOKEN'; then
+  note "The FACTORY_TOKEN secret is already deleted."
+elif confirm "Delete the FACTORY_TOKEN secret of $REPO?"; then
   gh secret delete FACTORY_TOKEN -R "$REPO"
 else
   SKIPPED+=("delete the FACTORY_TOKEN secret")
 fi
-if confirm "Close issue #90?"; then
+if [[ "$(gh issue view 90 -R "$REPO" --json state -q .state)" == CLOSED ]]; then
+  note "Issue #90 is already closed."
+elif confirm "Close issue #90?"; then
   gh issue close 90 -R "$REPO" --comment "A real run used the App; the old token is revoked."
 else
   SKIPPED+=("close issue #90")
