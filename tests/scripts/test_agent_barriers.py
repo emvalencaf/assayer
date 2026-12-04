@@ -18,12 +18,16 @@ def agent_steps(name):
     return loaded["jobs"]["agent"]["steps"]
 
 
+def step_key(step):
+    return step.get("id", step.get("name"))
+
+
 def step_names(name):
-    return [s.get("id", s.get("name")) for s in agent_steps(name)]
+    return [step_key(s) for s in agent_steps(name)]
 
 
 def named(name, step):
-    (found,) = [s for s in agent_steps(name) if s.get("id", s.get("name")) == step]
+    (found,) = [s for s in agent_steps(name) if step_key(s) == step]
     return found
 
 
