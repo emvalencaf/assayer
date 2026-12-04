@@ -14,6 +14,9 @@
 - The factory tour (#121): an onboarding page with diagrams of the software factory, in `docs/factory-tour/`, published to GitHub Pages from `master` by `.github/workflows/pages.yml`, and linked from the README.
 - The implement and fix review tasks run the agent's shell commands through `rtk-oss` 1.3.0, pinned by SHA-256, with telemetry disabled, and save the numbers of each run's `rtk gain` summary to `assayer-runs` (#130). ADR 0003 records the risk of that binary. It has not run for real yet.
 
+### Fixed
+- `Runner.score` no longer raises `KeyError: 'alignment'` on a list Field whose items have a list property scored with the built-in `list_f1` metric (#145), by a hand-built map or a drafted one. The Score of that property is the mean over the aligned pairs, nested lists included. The stored format of the list Scores does not change.
+
 ### Changed
 - The code review task's main agent no longer reads or searches the diff and the spec: it passes their paths to the subagents, which read them (#131). The prompt names the rules it passes on. It takes effect once on the stable branch, and has not run for real yet.
 - The software factory publishes as its own GitHub App, `assayer-factory`, instead of the maintainer's personal token (#90): the implement, fix review and documentation tasks generate a short-lived token in their publishing job, their commits are authored by the App's bot, and the reviews and the closing on merge also accept the App. The fix review turns off the Claude action's restriction on bot-authored pull requests. Before merging this into `development`, which takes effect at once, the maintainer creates the App with `scripts/setup-factory-app.sh`; no real run has used it yet.

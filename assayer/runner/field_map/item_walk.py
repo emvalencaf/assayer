@@ -3,12 +3,13 @@
 import dataclasses
 from typing import Any
 
-from assayer.models import Case, Experiment, Trajectory
+from assayer.models import Case, Trajectory
 from assayer.path import resolve
+from assayer.runner.field_map import alignment_record
 from assayer.runner.field_map.list_field import ListSpec
 
 Key = tuple[int, ...]
-Index = dict[tuple, dict]
+Index = alignment_record.Index
 
 
 class LackingError(Exception):
@@ -39,7 +40,7 @@ class ListChain:
     Args:
         specs: The ListSpec of each level, outermost first.
         fields: The dotted Field of each level, as in the `field` of its Scores.
-        index: The recorded Alignments, see `alignment_index`.
+        index: The recorded Alignments, see `alignment_record.read`.
     """
 
     specs: tuple[ListSpec, ...]
@@ -61,21 +62,6 @@ class ListChain:
     def last_field(self) -> str:
         """The dotted Field of the list whose items are scored."""
         return self.fields[-1]
-
-
-def alignment_index(experiment: Experiment) -> Index:
-    """Each recorded Alignment, by (case, repetition, list field, enclosing pairs)."""
-    index: Index = {}
-    for score in experiment.scores:
-        if score.name != "list_f1" or not score.metadata:
-            continue
-        found = score.metadata.get("alignments") or [score.metadata.get("alignment")]
-        for alignment in found:
-            if alignment is None:
-                continue
-            within = tuple(tuple(pair) for pair in alignment.get("within", []))
-            index[score.target_id, score.repetition, score.field, within] = alignment
-    return index
 
 
 def expected_items(container: Any, chain: ListChain, key: Key = (), level: int = 0):
