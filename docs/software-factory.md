@@ -224,6 +224,13 @@ label.
   0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md).
 - **Agent limits:** a shell, writes, subagents and an open network (restricting it: #89).
   Sonnet, subagents included; 2 hours for the agent, 150 minutes for its job.
+- **Subscription token:** the agent's commands get a scrubbed environment
+  (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, with `bubblewrap`), `Read(//proc/**)` is denied,
+  and `sudo` and Docker are removed before the agent starts. The job fails before the agent
+  if `bubblewrap` does not work or `sudo` or Docker still do, so system dependencies are
+  installed in an earlier step. Unproven: that the deny rule covers `Grep`, what the scrub
+  does alone, and that process memory is protected
+  ([ADR 0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md)).
 - **Before publishing:** the secret detector examines every commit to be pushed and every
   text, in the agent job and again in the publishing one, which alone decides whether the
   agent's text is posted. Nothing is published on a
