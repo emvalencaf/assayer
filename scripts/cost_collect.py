@@ -33,11 +33,10 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).parent))
 
 from cost_dashboard import render
-from cost_rows import session_rows
+from cost_rows import REPOSITORY, new_row, parse_moment, session_rows
 
 # fixed, with no option to change it: the page holds costs and must stay out of git
 OUTPUT = Path(__file__).resolve().parents[1] / ".claude" / "usage" / "cost-dashboard.html"
-REPOSITORY = "emvalencaf/assayer"
 RUNS_REPOSITORY = "emvalencaf/assayer-runs"
 # workflow file of each factory task that runs an agent, named like its folder of transcripts
 TASKS = ("implement", "review", "prompt-review", "fix-review", "document")
@@ -49,48 +48,61 @@ LINKS = re.compile(
     re.IGNORECASE,
 )
 
-_ISSUES = """
-query($owner: String!, $name: String!, $endCursor: String) {
-  repository(owner: $owner, name: $name) {
-    issues(first: 50, after: $endCursor) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        number title state stateReason createdAt closedAt
-        parent { number }
-        labels(first: 20) { nodes { name } }
-        timelineItems(first: 100,
-            itemTypes: [LABELED_EVENT, UNLABELED_EVENT, CROSS_REFERENCED_EVENT]) {
-          nodes {
-            __typename
-            ... on LabeledEvent { createdAt label { name } }
-            ... on UnlabeledEvent { createdAt label { name } }
-            ... on CrossReferencedEvent {
-              createdAt
-              source { __typename ... on Issue { number } ... on PullRequest { number } }
-            }
-          }
-        }
-      }
-    }
-  }
+# arguments and selection of each list nested in an issue or a pull request
+NESTED = {
+    "issues": {
+        "labels": ("", "nodes { name }"),
+        "timelineItems": (
+            ", itemTypes: [LABELED_EVENT, UNLABELED_EVENT, CROSS_REFERENCED_EVENT]",
+            """nodes {
+              __typename
+              ... on LabeledEvent { createdAt label { name } }
+              ... on UnlabeledEvent { createdAt label { name } }
+              ... on CrossReferencedEvent {
+                createdAt
+                source { __typename ... on Issue { number } ... on PullRequest { number } }
+              }
+            }""",
+        ),
+    },
+    "pullRequests": {
+        "files": ("", "totalCount nodes { path }"),
+        "reviews": ("", "nodes { submittedAt state author { __typename login } }"),
+        "comments": ("", "nodes { createdAt author { __typename login } }"),
+    },
 }
-"""
-_PULLS = """
-query($owner: String!, $name: String!, $endCursor: String) {
-  repository(owner: $owner, name: $name) {
-    pullRequests(first: 50, after: $endCursor) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        number headRefName baseRefName state isDraft createdAt mergedAt closedAt body
-        author { __typename login }
-        files(first: 100) { totalCount nodes { path } }
-        reviews(first: 50) { nodes { submittedAt state author { __typename login } } }
-        comments(first: 100) { nodes { createdAt author { __typename login } } }
-      }
-    }
-  }
+_TYPES = {"issues": "Issue", "pullRequests": "PullRequest"}
+_FIELDS = {
+    "issues": "number title state stateReason createdAt closedAt parent { number }",
+    "pullRequests": "number headRefName baseRefName state isDraft createdAt mergedAt closedAt "
+    "body author { __typename login }",
 }
+
+
+def _connection(kind, field, after=""):
+    arguments, selection = NESTED[kind][field]
+    return (
+        f"{field}(first: 100{after}{arguments}) "
+        f"{{ pageInfo {{ hasNextPage endCursor }} {selection} }}"
+    )
+
+
+def _query(kind):
+    nested = " ".join(_connection(kind, field) for field in NESTED[kind])
+    return f"""
+query($owner: String!, $name: String!, $endCursor: String) {{
+  repository(owner: $owner, name: $name) {{
+    {kind}(first: 50, after: $endCursor) {{
+      pageInfo {{ hasNextPage endCursor }}
+      nodes {{ id {_FIELDS[kind]} {nested} }}
+    }}
+  }}
+}}
 """
+
+
+_ISSUES = _query("issues")
+_PULLS = _query("pullRequests")
 
 
 class Data(NamedTuple):
@@ -101,25 +113,36 @@ class Data(NamedTuple):
     collected_at: datetime | None
 
 
-def read_records(path):
-    """The records of a transcript; a line still being written is left out."""
-    records = []
-    for line in path.read_text(errors="replace").splitlines():
+def read_records(path, corrupt=None):
+    """The records of a transcript; a line still being written is left out.
+
+    Args:
+        path: The transcript.
+        corrupt: Dict that gets ``{path: lines}`` for the lines that hold no record.
+    """
+    records, broken = [], 0
+    # only a newline ends a line: a record may hold other line separators as they are
+    *lines, unfinished = path.read_text(encoding="utf-8", errors="replace").split("\n")
+    for line in (*lines, unfinished):
         try:
             record = json.loads(line)
         except ValueError:
-            continue
+            record = None
         if isinstance(record, dict):
             records.append(record)
+        elif line.strip() and (record is not None or line is not unfinished):
+            broken += 1
+    if broken and corrupt is not None:
+        corrupt[path] = broken
     return records
 
 
-def read_subagents(transcript):
+def read_subagents(transcript, corrupt=None):
     found = []
     for path in sorted((transcript.with_suffix("") / "subagents").rglob("agent-*.jsonl")):
         meta = path.with_suffix(".meta.json")
         use_id = json.loads(meta.read_text()).get("toolUseId") if meta.is_file() else None
-        found.append((use_id, read_records(path)))
+        found.append((use_id, read_records(path, corrupt)))
     return found
 
 
@@ -138,7 +161,7 @@ def _belongs(cwd, roots):
     return False
 
 
-def local_rows(projects, roots, repository=REPOSITORY):
+def local_rows(projects, roots, repository=REPOSITORY, corrupt=None):
     """Rows of the local sessions whose first folder is one of the project's."""
     largest = {}
     for path in Path(projects).glob("*/*.jsonl"):
@@ -147,47 +170,65 @@ def local_rows(projects, roots, repository=REPOSITORY):
             largest[path.stem] = path
     rows = []
     for session_id, path in sorted(largest.items()):
-        records = read_records(path)
+        broken = {}
+        records = read_records(path, broken)
         if _belongs(_first_cwd(records), roots):
             rows += session_rows(
                 session_id,
                 records,
-                subagents=read_subagents(path),
+                subagents=read_subagents(path, broken),
                 roots=roots,
                 repository=repository,
             )
+            if corrupt is not None:
+                corrupt.update(broken)
     return rows
 
 
-def factory_rows(runs_clone, repository=REPOSITORY):
-    """Rows of the sessions saved in the runs repository, one folder per task."""
-    rows = []
+def _saved_sessions(runs_clone):
+    """``(task, path, run id, session id)`` of every transcript saved in the runs repository."""
     for task in TASKS:
         for path in sorted((Path(runs_clone) / task).glob("*.jsonl")):
             saved = SAVED.fullmatch(path.stem)
             # the repository is written by agent runs: a link could point anywhere
-            if not saved or path.is_symlink() or path.with_suffix("").is_symlink():
-                continue
-            records = read_records(path)
-            run_id, session_id = saved.groups()
-            rows += session_rows(
-                session_id,
-                records,
-                subagents=read_subagents(path),
-                roots=[_first_cwd(records)] if _first_cwd(records) else [],
-                repository=repository,
-                source="factory",
-                task=task,
-                run_id=run_id,
-            )
+            if saved and not path.is_symlink() and not path.with_suffix("").is_symlink():
+                yield task, path, *saved.groups()
+
+
+def factory_rows(runs_clone, repository=REPOSITORY, corrupt=None):
+    """Rows of the sessions saved in the runs repository; the largest copy of each one."""
+    largest = {}
+    for saved in _saved_sessions(runs_clone):
+        _, path, _, session_id = saved
+        kept = largest.get(session_id)
+        if not kept or path.stat().st_size > kept[1].stat().st_size:
+            largest[session_id] = saved
+    rows = []
+    for task, path, run_id, session_id in largest.values():
+        records = read_records(path, corrupt)
+        rows += session_rows(
+            session_id,
+            records,
+            subagents=read_subagents(path, corrupt),
+            roots=[_first_cwd(records)] if _first_cwd(records) else [],
+            repository=repository,
+            source="factory",
+            task=task,
+            run_id=run_id,
+        )
     return rows
+
+
+def covered_runs(runs_clone, rows):
+    """Ids of the runs whose session has rows, under whichever run it was read from."""
+    read = {row["session_id"] for row in rows}
+    return {run for _, _, run, session in _saved_sessions(runs_clone) if session in read}
 
 
 def _seconds(start, end):
     if not start or not end:
         return None
-    moments = [datetime.fromisoformat(v.replace("Z", "+00:00")) for v in (start, end)]
-    return (moments[1] - moments[0]).total_seconds()
+    return (parse_moment(end) - parse_moment(start)).total_seconds()
 
 
 def run_rows(runs, covered):
@@ -205,28 +246,15 @@ def run_rows(runs, covered):
             continue
         lasted = _seconds(run.get("run_started_at"), run.get("updated_at"))
         rows.append(
-            {
-                "source": "factory",
-                "session_id": None,
-                "segment": 0,
-                "task": task,
-                "run_id": run_id,
-                "skill": None,
-                "trigger": None,
-                "command": None,
-                "started_at": run.get("run_started_at"),
-                "ended_at": run.get("updated_at"),
-                "active_seconds": None,
-                "tokens": {},
-                "cost_nanousd": None,
-                "cost_incomplete": False,
-                "recorded_duration_ms": None if lasted is None else round(lasted * 1000),
-                "branches": [run["head_branch"]] if run.get("head_branch") else [],
-                "skill_issues": [],
-                "issues": [],
-                "prs": [],
-                "edited": [],
-            }
+            new_row(
+                source="factory",
+                task=task,
+                run_id=run_id,
+                started_at=run.get("run_started_at"),
+                ended_at=run.get("updated_at"),
+                recorded_duration_ms=None if lasted is None else round(lasted * 1000),
+                branches=[run["head_branch"]] if run.get("head_branch") else [],
+            )
         )
     return rows
 
@@ -251,7 +279,7 @@ def merge(kept, found):
     )
 
 
-def _pull(node):
+def _pull_record(node):
     closes, refs = set(), set()
     for keyword, numbers in LINKS.findall(node.get("body") or ""):
         target = refs if keyword.lower().startswith("ref") else closes
@@ -282,7 +310,7 @@ def _pull(node):
     }
 
 
-def _issue(node):
+def _issue_record(node):
     events = (node.get("timelineItems") or {}).get("nodes", [])
     return {
         **{n: node.get(n) for n in ("title", "state", "stateReason", "createdAt", "closedAt")},
@@ -317,10 +345,11 @@ def github_data(fetch, runs):
         runs: Actions runs as the REST API returns them.
     """
     fields = ("name", "path", "event", "status", "conclusion", "head_branch", "run_attempt")
+    fields += ("display_title",)
     fields += ("created_at", "run_started_at", "updated_at")
     return {
-        "issues": {str(n["number"]): _issue(n) for n in fetch("issues")},
-        "pulls": {str(n["number"]): _pull(n) for n in fetch("pullRequests")},
+        "issues": {str(n["number"]): _issue_record(n) for n in fetch("issues")},
+        "pulls": {str(n["number"]): _pull_record(n) for n in fetch("pullRequests")},
         "runs": {str(r["id"]): {name: r.get(name) for name in fields} for r in runs},
     }
 
@@ -401,16 +430,44 @@ def _lines(*command):
     return [json.loads(line) for line in _output(*command).splitlines()]
 
 
+def complete_node(node, kind, follow):
+    """Read the following pages of every list nested in an issue or a pull request.
+
+    Args:
+        node: The GraphQL node, with the first page of each list.
+        kind: ``issues`` or ``pullRequests``.
+        follow: Returns the page of ``(kind, node id, field, cursor)``.
+    """
+    for field in NESTED[kind]:
+        found = node.get(field)
+        while found and (found.get("pageInfo") or {}).get("hasNextPage"):
+            page = follow(kind, node["id"], field, found["pageInfo"]["endCursor"])
+            found["nodes"] += page["nodes"]
+            found["pageInfo"] = page["pageInfo"]
+    return node
+
+
+def _follow(kind, node_id, field, after):
+    query = (
+        "query($id: ID!, $after: String) { node(id: $id) { "
+        f"... on {_TYPES[kind]} {{ {_connection(kind, field, ', after: $after')} }} }} }}"
+    )
+    command = ["gh", "api", "graphql", "-f", f"query={query}", "-f", f"id={node_id}"]
+    command += ["-f", f"after={after}", "--jq", f".data.node.{field}"]
+    return json.loads(_output(*command))
+
+
 def _fetch(repository):
     owner, name = repository.split("/")
 
     def fetch(kind):
         query = _ISSUES if kind == "issues" else _PULLS
-        return _lines(
+        nodes = _lines(
             "gh", "api", "graphql", "--paginate", "-f", f"query={query}",
             "-f", f"owner={owner}", "-f", f"name={name}",
             "--jq", f".data.repository.{kind}.nodes[]",
         )  # fmt: skip
+        return [complete_node(node, kind, _follow) for node in nodes]
 
     return fetch
 
@@ -423,9 +480,20 @@ def project_roots():
 
 
 def retention_days(settings):
+    """The days Claude Code keeps transcripts; warns when the settings cannot say."""
+    if not settings.exists():
+        return RETENTION_DAYS
     try:
-        return int(json.loads(settings.read_text())["cleanupPeriodDays"])
-    except (OSError, ValueError, KeyError, TypeError):
+        found = json.loads(settings.read_text())
+        if not isinstance(found, dict):
+            raise ValueError("not a JSON object")
+        return int(found.get("cleanupPeriodDays", RETENTION_DAYS))
+    except (OSError, ValueError, TypeError) as error:
+        print(
+            f"warning: cannot read the retention from {settings} ({error}): "
+            f"assuming {RETENTION_DAYS} days",
+            file=sys.stderr,
+        )
         return RETENTION_DAYS
 
 
@@ -456,13 +524,20 @@ def main():
         )
         if warning:
             print(warning, file=sys.stderr)
-        local = local_rows(args.projects, project_roots(), args.repository)
-        factory = factory_rows(clone, args.repository)
+        corrupt = {}
+        local = local_rows(args.projects, project_roots(), args.repository, corrupt)
+        factory = factory_rows(clone, args.repository, corrupt)
+        if corrupt:
+            print(
+                f"warning: {sum(corrupt.values())} corrupt transcript lines in "
+                f"{len(corrupt)} files were left out",
+                file=sys.stderr,
+            )
         runs = _lines(
             "gh", "api", f"repos/{args.repository}/actions/runs?per_page=100",
             "--paginate", "--jq", ".workflow_runs[]",
         )  # fmt: skip
-        unknown = run_rows(runs, {row["run_id"] for row in factory})
+        unknown = run_rows(runs, covered_runs(clone, factory))
         github = github_data(_fetch(args.repository), runs)
         keep(clone, local + factory + unknown, github, now)
         print(

@@ -327,6 +327,49 @@ def test_a_review_on_github_opens_the_window_too(kind):
     assert fixes([on(1), on(3)], ignored) == [None, None]
 
 
+@pytest.mark.parametrize("skill", ["to-spec", "to-tickets", "grill-with-docs"])
+def test_planning_after_ready_stays_rework_inside_a_fix_window(skill):
+    github = {"issues": {"7": issue(ready=0)}}
+    rows = [
+        on(1, "code-review", skill_issues=[7]),
+        on(2, skill, skill_issues=[7]),
+        on(3, skill_issues=[7]),
+    ]
+
+    found = classify(rows, github)
+
+    assert (found[1]["phase"], found[1]["side"], found[1]["rework"], found[1]["fix"]) == (
+        "planning",
+        "upstream",
+        True,
+        None,
+    )
+    assert found[2]["phase"] == "fix after review"
+
+
+def run_only(title, issues, pulls=None, **run):
+    record = {"head_branch": "master", "event": "issues", "display_title": title} | run
+    github = {"issues": issues, "pulls": pulls or {}, "runs": {"1": record}}
+    return one(github, source="factory", task="implement", run_id="1", branches=["master"])
+
+
+def test_an_implement_run_is_linked_by_the_issue_its_run_is_titled_after():
+    issues = {"7": issue() | {"title": "Add a thing"}}
+    pulls = {"50": pull("feat/factory-spec-7")}
+
+    found = run_only("Add a thing", issues, pulls)
+
+    assert (found["issue"], found["pull"]) == (7, 50)
+
+
+def test_a_run_title_that_names_no_single_issue_links_nothing():
+    twice = {n: issue() | {"title": "Same"} for n in ("7", "20")}
+
+    assert run_only("Same", twice)["issue"] is None
+    assert run_only("Renamed since", {"7": issue() | {"title": "Old"}})["issue"] is None
+    assert run_only("Same", {"7": twice["7"]}, event="pull_request")["issue"] is None
+
+
 def test_a_factory_fix_with_no_review_seen_has_an_unknown_origin():
     assert fixes([factory(1, "fix-review")]) == [("unknown", "factory")]
 

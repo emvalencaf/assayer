@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import cost_aggregate as aggregate
 from cost_classify import FIX, PHASES, UNCLASSIFIED, classify
+from cost_rows import NANO
 
-NANO = 1_000_000_000
 TOP = 15
 _STYLE = """
 :root { color-scheme: light dark; --surface: #fcfcfb; --ink: #0b0b0b; --muted: #52514e;
@@ -93,7 +93,7 @@ def _chart(label, items):
     )
 
 
-def _split(rows, key, names):
+def _totals_by(rows, key, names):
     return [(name, aggregate.total([row for row in rows if row[key] == name])) for name in names]
 
 
@@ -110,10 +110,11 @@ def _totals(rows):
         f"<p><strong>All: {_money(everything.cost)}, {_time(everything.seconds)}, "
         f"{_count(everything.rows, 'row')}</strong> (a row is a segment of a session, or an "
         "Actions run without a transcript).</p>"
-        + _chart("Where it ran", _split(rows, "source", ("local", "factory")))
-        + _chart("Side", _split(rows, "side", ("upstream", "downstream", UNCLASSIFIED)))
+        + _chart("Where it ran", _totals_by(rows, "source", ("local", "factory")))
+        + _chart("Side", _totals_by(rows, "side", ("upstream", "downstream", UNCLASSIFIED)))
         + _chart(
-            "Product or factory", _split(rows, "kind", ("product", "factory", "mixed", "undefined"))
+            "Product or factory",
+            _totals_by(rows, "kind", ("product", "factory", "mixed", "undefined")),
         )
         + _table(
             ("Tokens per model", *(escape(kind.replace("_", " ")) for kind in kinds)),
@@ -127,7 +128,7 @@ def _totals(rows):
 
 def _phases(rows):
     rework = aggregate.total([row for row in rows if row["rework"]])
-    return _chart("Phase", _split(rows, "phase", PHASES)) + (
+    return _chart("Phase", _totals_by(rows, "phase", PHASES)) + (
         f"<p>Rework (planning after the issue was ready, counted as upstream): "
         f"{_count(rework.rows, 'row')}, {_money(rework.cost)}, {_time(rework.seconds)}.</p>"
     )
@@ -146,7 +147,7 @@ def _review(rows):
         for origin, place in pairs
     ]
     return (
-        _chart("Review or fix", _split(rows, "phase", ("verification", FIX)))
+        _chart("Review or fix", _totals_by(rows, "phase", ("verification", FIX)))
         + "<h3>Origin of the review and where it was fixed</h3>"
         + _chart("Fix after review", of_pair)
         + "<p class='note'>A mixed origin means more than one review came with no fix between "
@@ -203,7 +204,7 @@ def _ranking(entries, issues, field, written):
     largest = max((getattr(e.total, field) or 0 for e in ranked), default=0)
     headers = ("Issue", "Cost", "Active time", "Own cost", "Own time", "Rows of unknown cost")
     parts = []
-    for entry in ranked[:TOP]:
+    for entry in ranked:
         value = getattr(entry.total, field)
         parts.append(
             f"<details><summary>{_bar(value, largest, written(value))} "
@@ -211,10 +212,15 @@ def _ranking(entries, issues, field, written):
             f"({_count(len(entry.children), 'sub-issue')})</summary>"
             f"{_table(headers, _family(entry, issues))}</details>"
         )
+    if rest := parts[TOP:]:
+        parts[TOP:] = [
+            f"<details><summary>{_count(len(rest), 'more issue')}</summary>"
+            f"{''.join(rest)}</details>"
+        ]
     unknown = sum(getattr(entry.total, field) is None for entry in entries)
     return "".join(parts) + (
-        f"<p class='note'>Shown: {min(len(ranked), TOP)} of {len(ranked)} top-level issues "
-        f"with rows; sub-issues are included in their parent. Wholly unknown: {unknown}.</p>"
+        f"<p class='note'>{_count(len(ranked), 'top-level issue')} with rows; "
+        f"sub-issues are included in their parent. Wholly unknown: {unknown}.</p>"
     )
 
 
@@ -245,6 +251,7 @@ def _waste(rows, github):
     issues, pulls = github.get("issues", {}), github.get("pulls", {})
     repeated = aggregate.repeated_implements(rows)
     runs = aggregate.runs_without_pull(rows)
+    unlinked = aggregate.runs_of_unknown_link(rows)
     closed = aggregate.closed_unmerged(rows, pulls)
 
     def spent(total):
@@ -263,6 +270,13 @@ def _waste(rows, github):
         + _table(
             ("Actions run", "Cost", "Active time"),
             [(escape(str(run_id)), *spent(total)) for run_id, total in runs],
+        )
+        + f"<h3>Factory implement runs with an unknown link: {len(unlinked)}</h3>"
+        "<p class='note'>Not a waste signal: no issue is known for them, so neither is "
+        "whether they have a pull request.</p>"
+        + _table(
+            ("Actions run", "Cost", "Active time"),
+            [(escape(str(run_id)), *spent(total)) for run_id, total in unlinked],
         )
         + f"<h3>Pull requests closed without merge: {len(closed)}</h3>"
         + _table(
