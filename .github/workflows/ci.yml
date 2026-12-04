@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          prune-cache: true
+          enable-cache: false
       - name: Unicode
         run: git ls-files -z | xargs -0 uv run scripts/check_unicode.py
       - name: Ruff lint
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          prune-cache: true
+          enable-cache: false
       - name: Core-only environment
         run: uv run --isolated --no-dev scripts/check_core_only.py
       - name: Pytest (packaging)
@@ -86,12 +86,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          prune-cache: true
-      - name: Cache Hugging Face models
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/huggingface
-          key: hf-${{ runner.os }}-v1
+          enable-cache: false
       - name: Pytest
         run: uv run --extra all --group dev pytest
 
