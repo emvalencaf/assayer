@@ -40,9 +40,8 @@ AUTHOR_NAME = "assayer agent runs"
 AUTHOR_EMAIL = "agent-runs@invalid"
 
 
-def copy_session(transcript, folder, prefix):
+def copy_session(transcript, folder, name):
     """Copy the transcripts of one session and return the files written."""
-    name = f"{prefix}-{transcript.stem}"
     folder.mkdir(parents=True, exist_ok=True)
     main_copy = folder / f"{name}.jsonl"
     shutil.copyfile(transcript, main_copy)
@@ -52,10 +51,10 @@ def copy_session(transcript, folder, prefix):
     return [main_copy, *sorted(p for p in (folder / name).rglob("*") if p.is_file())]
 
 
-def redact_file(path, values):
+def redact_file(path, values, by_format=True):
     """Redact a file in place, keeping every other byte, and return what was found."""
     text = path.read_bytes().decode("utf-8", "surrogateescape")
-    redacted, found = redact(text, values)
+    redacted, found = redact(text, values, by_format)
     if found:
         path.write_bytes(redacted.encode("utf-8", "surrogateescape"))
     return found
@@ -151,7 +150,9 @@ def main():
 
     values = {name: os.environ.get(name, "") for name in HELD_VARIABLES}
     sessions = sorted(args.projects.glob("*/*.jsonl"))
-    findings = examine_execution_file(args.execution_file, values) + read_findings(args.findings)
+    found = examine_execution_file(args.execution_file, values) + read_findings(args.findings)
+    # a sealed package already carries what the agent job found in the execution file
+    findings = list(dict.fromkeys(found))
     ran = args.execution_file and Path(args.execution_file).is_file()
     missing = f"save_transcripts: the agent ran and left no transcript in {args.projects}"
     # also what a job with no agent prints when it has findings to record
@@ -168,8 +169,8 @@ def main():
         clone = scratch / "runs"
         git("clone", "-q", "--depth=1", args.remote, str(clone), cwd=scratch, env=env)
         for transcript in sessions:
-            prefix = f"{args.date}-{args.run_id}"
-            for copy in copy_session(transcript, clone / args.task, prefix):
+            name = f"{args.date}-{args.run_id}-{transcript.stem}"
+            for copy in copy_session(transcript, clone / args.task, name):
                 where = copy.relative_to(clone).as_posix()
                 findings += [(name, where) for name in redact_file(copy, values)]
         if findings:

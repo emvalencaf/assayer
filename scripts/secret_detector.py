@@ -52,12 +52,13 @@ def needles(values):
     return sorted(found.items(), key=lambda item: len(item[0]), reverse=True)
 
 
-def redact(text, values=None):
+def redact(text, values=None, by_format=True):
     """Replace every secret in the text.
 
     Args:
         text: What to examine.
         values: The exact values to compare, by the name of each secret.
+        by_format: Whether to look for the formats of credentials too.
 
     Returns:
         The text with each secret replaced by ``[REDACTED: <name or format>]``, and the
@@ -68,7 +69,7 @@ def redact(text, values=None):
         if needle in text:
             text = text.replace(needle, f"[REDACTED: {name}]")
             found.add(name)
-    for name, pattern in FORMATS.items():
+    for name, pattern in FORMATS.items() if by_format else ():
         text, count = re.subn(pattern, f"[REDACTED: {name}]", text)
         if count:
             found.add(name)

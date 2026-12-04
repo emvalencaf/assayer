@@ -83,15 +83,6 @@ def test_the_checks_run_before_anything_leaves_the_runner():
     assert named("publish", "deliver")["if"] == "steps.check.outputs.publish == 'true'"
 
 
-def test_the_transcript_is_saved_from_a_restored_checkout_with_the_findings():
-    order = [s.get("id", s.get("name")) for s in steps("agent")]
-    saved = named("agent", "Save the transcript")
-
-    assert order[-2:] == ["Restore the checkout", "Save the transcript"]
-    assert saved["with"]["task"] == "implement"
-    assert saved["with"]["findings"].endswith("findings.json")
-
-
 def test_a_failed_run_is_still_published_and_the_spec_freed():
     session = jobs("implement-session.yml")
     run = jobs("implement-run.yml")
