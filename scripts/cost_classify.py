@@ -55,7 +55,8 @@ def classify(rows, github):
     Returns:
         New dicts, in the order given: the row plus ``phase`` (one of ``PHASES``), ``side``
         (``upstream``, ``downstream`` or ``unclassified``), ``rework``, ``nested``,
-        ``issue`` (number or None), ``pull`` (number or None) and ``kind`` (``product``,
+        ``by_skill`` (no ready date, so the skill or task alone decided), ``issue`` (number
+        or None), ``pull`` (number or None) and ``kind`` (``product``,
         ``factory``, ``mixed`` or ``undefined``) and ``fix``: None, or the ``origin``
         (``local``, ``factory``, ``human or other``, ``mixed`` or ``unknown``) and ``place``
         (``local`` or ``factory``) of a fix after review. ``active_seconds`` is the stored one.
@@ -73,7 +74,7 @@ def _name(skill):
     return (skill or "").split(":")[-1]
 
 
-def _moment(stamp):
+def parse_moment(stamp):
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")) if stamp else None
 
 
@@ -106,8 +107,8 @@ def _classified(row, openers, github):
     issue = _issue(skill_issues, branches, number, github)
     if number is None and issue is not None:
         number = _closing_pull(issue, pulls)
-    ready = _ready_at(github.get("issues", {}).get(str(issue)))
-    after = bool(ready and row["started_at"] and _moment(row["started_at"]) >= ready)
+    ready = ready_at(github.get("issues", {}).get(str(issue)))
+    after = bool(ready and row["started_at"] and parse_moment(row["started_at"]) >= ready)
     if row["source"] == "factory":
         phase = TASK_PHASES.get(row["task"], UNCLASSIFIED)
     else:
@@ -131,6 +132,7 @@ def _classified(row, openers, github):
         "issue": issue,
         "pull": number,
         "kind": _kind(pulls.get(str(number))),
+        "by_skill": phase != UNCLASSIFIED and ready is None,
         "fix": None,
     }
 
@@ -143,12 +145,12 @@ def _branches(row, github):
 
 
 def _ended(pull):
-    return _moment(pull.get("mergedAt") or pull.get("closedAt"))
+    return parse_moment(pull.get("mergedAt") or pull.get("closedAt"))
 
 
 def _branch_pull(branch, row, pulls):
     """The pull request of the branch that was still open when the row started."""
-    started = _moment(row["started_at"])
+    started = parse_moment(row["started_at"])
     of_branch = sorted(
         (int(number), pull) for number, pull in pulls.items() if pull["headRefName"] == branch
     )
@@ -183,9 +185,9 @@ def _issue(skill_issues, branches, number, github):
     return None
 
 
-def _ready_at(issue):
+def ready_at(issue):
     added = [
-        _moment(event["at"])
+        parse_moment(event["at"])
         for event in (issue or {}).get("labelled", [])
         if event["added"] and event["label"] in READY_LABELS
     ]
@@ -219,9 +221,13 @@ def _github_reviews(pulls):
         written += [(item, item["createdAt"]) for item in pull.get("comments", [])]
         for item, stamp in written:
             author = (item.get("author") or "").removesuffix("[bot]")
-            merged = _moment(pull.get("mergedAt"))
-            if author not in FACTORY_AUTHORS and stamp and not (merged and _moment(stamp) > merged):
-                yield _moment(stamp), pull["headRefName"], int(number)
+            merged = parse_moment(pull.get("mergedAt"))
+            if (
+                author not in FACTORY_AUTHORS
+                and stamp
+                and not (merged and parse_moment(stamp) > merged)
+            ):
+                yield parse_moment(stamp), pull["headRefName"], int(number)
 
 
 def _mark_fixes(rows, github):
@@ -242,7 +248,7 @@ def _mark_fixes(rows, github):
             # after the merge there is nothing left to fix on this branch
             if number is not None or not merged:
                 keys.append((branch, number))
-        events.append((_moment(row["started_at"]), order + 1, None, row, keys))
+        events.append((parse_moment(row["started_at"]), order + 1, None, row, keys))
 
     # per (branch, pull request): the origins of the last reviews and whether a fix followed
     windows = {}
@@ -277,5 +283,6 @@ def _fix(row, origin):
         phase=FIX,
         side="downstream",
         rework=False,
+        by_skill=False,
         fix={"origin": origin, "place": row["source"]},
     )

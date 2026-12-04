@@ -15,6 +15,9 @@ the issues, pull requests and Actions runs of the project, then pushes to ``metr
 
 ``load`` reads the three back from a clone. The push is refused unless the destination
 repository is private.
+
+Then it renders the dashboard of everything kept to ``.claude/usage/cost-dashboard.html``,
+which git ignores. With ``--dry-run`` it renders and pushes nothing.
 """
 
 import argparse
@@ -29,8 +32,11 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+from cost_dashboard import render
 from cost_rows import session_rows
 
+# fixed, with no option to change it: the page holds costs and must stay out of git
+OUTPUT = Path(__file__).resolve().parents[1] / ".claude" / "usage" / "cost-dashboard.html"
 REPOSITORY = "emvalencaf/assayer"
 RUNS_REPOSITORY = "emvalencaf/assayer-runs"
 # workflow file of each factory task that runs an agent, named like its folder of transcripts
@@ -423,13 +429,22 @@ def retention_days(settings):
         return RETENTION_DAYS
 
 
+def write_dashboard(data):
+    """Write the page of what is kept to the git-ignored ``OUTPUT``."""
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT.write_text(render(data.rows, data.github, data.collected_at))
+    print(f"cost_collect: dashboard written to {OUTPUT}")
+
+
 def main():
     claude = Path.home() / ".claude"
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--projects", type=Path, default=claude / "projects")
     parser.add_argument("--repository", default=REPOSITORY)
     parser.add_argument("--runs-repository", default=RUNS_REPOSITORY)
-    parser.add_argument("--dry-run", action="store_true", help="collect and count, push nothing")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="collect and render the dashboard, push nothing"
+    )
     args = parser.parse_args()
 
     now = datetime.now(UTC)
@@ -456,9 +471,11 @@ def main():
         )
         if args.dry_run:
             print("cost_collect: dry run, nothing pushed")
-            return
-        push(clone, args.runs_repository)
-        print(f"cost_collect: pushed metrics/ to {args.runs_repository}")
+        else:
+            # before rendering, so that a failure of the page never loses the history
+            push(clone, args.runs_repository)
+            print(f"cost_collect: pushed metrics/ to {args.runs_repository}")
+        write_dashboard(load(clone))
 
 
 if __name__ == "__main__":
