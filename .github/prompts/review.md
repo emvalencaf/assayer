@@ -15,8 +15,9 @@ these differences, because you run in CI with no shell and cannot ask anything:
 - If .review/other-files.txt exists, it lists changed files that another review
   reads, so their changes are not in the diff. Give its path to the subagents
   and tell them to judge the files in the diff, reading a listed file when they
-  need to know what it implements; a requirement that a listed file implements
-  is that other review's, and one that nothing implements is theirs to report.
+  need to know what it implements. Tell the Spec subagent that a requirement
+  that a listed file implements is that other review's, and one that nothing
+  implements is its own to report.
 - The standards are CODE_STANDARDS.md, CONTRIBUTING.md, AGENTS.md and
   GLOSSARY.md, where they exist. The AGENTS.md and CLAUDE.md in the working
   directory are the base branch's: when .claude-pr/ holds a copy of either,
