@@ -97,7 +97,7 @@ def test_the_agent_has_the_limits_of_an_implement_run():
 
     assert agent["with"] == other["with"]
     assert agent["timeout-minutes"] == 120
-    assert named("agent", "Save the transcript")["with"]["task"] == "fix-review"
+    assert named("save", "Save the transcript")["with"]["task"] == "fix-review"
     assert "--prompt fix-review" in named("agent", "prompt")["run"]
     assert (ROOT / ".github/prompts/fix-review.md").is_file()
 

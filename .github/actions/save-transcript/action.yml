@@ -14,6 +14,9 @@ inputs:
   deploy-key:
     description: Private half of the deploy key of assayer-runs
     required: true
+  projects:
+    description: Folder of the transcripts, when not the one of this runner
+    default: ""
   findings:
     description: Optional JSON file of secrets another step found, added to the alert
     default: ""
@@ -29,6 +32,7 @@ runs:
         RUN_ID: ${{ github.run_id }}
         EXECUTION_FILE: ${{ inputs.execution-file }}
         FINDINGS: ${{ inputs.findings }}
+        PROJECTS: ${{ inputs.projects }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
@@ -43,4 +47,5 @@ runs:
           --known-hosts "$RUNNER_TEMP/known_hosts" \
           --execution-file "$EXECUTION_FILE" \
           --findings "$FINDINGS" \
-          --run-url "$RUN_URL"
+          --run-url "$RUN_URL" \
+          ${PROJECTS:+--projects "$PROJECTS"}

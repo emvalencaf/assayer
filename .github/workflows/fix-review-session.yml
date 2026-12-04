@@ -47,7 +47,7 @@ jobs:
       issues: read
       pull-requests: read
     runs-on: ubuntu-latest
-    # 2 hours for the agent, and time to check, hand over and save the transcript
+    # 2 hours for the agent, and time to check, hand over and seal the transcript
     timeout-minutes: 150
     env:
       BRANCH: ${{ needs.prepare.outputs.branch }}
@@ -57,6 +57,8 @@ jobs:
       outcome: ${{ steps.agent.outcome }}
       publish: ${{ steps.pack.outputs.publish }}
       why: ${{ steps.pack.outputs.why }}
+      # names the sealed transcript, so that no other attempt's is taken for it
+      attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,7 +127,7 @@ jobs:
           path: ${{ runner.temp }}/package
           retention-days: 14
 
-      # the agent could write anywhere in the checkout, the save-transcript action included
+      # the agent could write anywhere in the checkout, the sealing script and its key included
       - name: Restore the checkout
         if: always() && steps.agent.outcome != 'skipped'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -133,14 +135,67 @@ jobs:
           ref: ${{ needs.prepare.outputs.dev }}
           persist-credentials: false
 
-      - name: Save the transcript
+      - name: Seal the transcript
+        id: seal
         if: always() && steps.agent.outcome != 'skipped'
+        env:
+          # compared by value here: the job that saves holds another one
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          uv run --no-project scripts/seal_transcripts.py seal \
+            --execution-file "$RUNNER_TEMP/claude-execution-output.json" \
+            --findings "$RUNNER_TEMP/findings.json" \
+            --certificate .github/transcript-key.pem --out "$RUNNER_TEMP/sealed"
+
+      # encrypted: anyone can download the artifacts of a public repository
+      - name: Hand the transcript over
+        if: always() && steps.seal.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-transcript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sealed
+          if-no-files-found: error
+          retention-days: 14
+
+  # on a clean runner: the keys are never where the agent had a shell
+  save:
+    name: Save the transcript
+    needs: [prepare, agent]
+    if: always() && needs.agent.result != 'skipped' && needs.agent.outputs.outcome != 'skipped'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.dev }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+
+      - name: Fetch the sealed transcript
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-transcript-${{ needs.agent.outputs.attempt }}
+          path: ${{ runner.temp }}/sealed
+
+      - name: Open the transcript
+        env:
+          ASSAYER_RUNS_TRANSCRIPT_KEY: ${{ secrets.ASSAYER_RUNS_TRANSCRIPT_KEY }}
+        run: |
+          uv run --no-project scripts/seal_transcripts.py open \
+            --package "$RUNNER_TEMP/sealed" --out "$RUNNER_TEMP/transcript"
+
+      - name: Save the transcript
         uses: ./.github/actions/save-transcript
         with:
           task: fix-review
-          execution-file: ${{ runner.temp }}/claude-execution-output.json
+          projects: ${{ runner.temp }}/transcript/projects
+          execution-file: ${{ runner.temp }}/transcript/execution.json
           deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
-          findings: ${{ runner.temp }}/findings.json
+          findings: ${{ runner.temp }}/transcript/findings.json
 
   publish:
     name: Publish

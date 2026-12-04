@@ -13,6 +13,7 @@
 - The factory tour (#121): an onboarding page with diagrams of the software factory, in `docs/factory-tour/`, published to GitHub Pages from `master` by `.github/workflows/pages.yml`, and linked from the README.
 
 ### Changed
+- The implement and fix review tasks save the agent's transcript from a separate job on a clean runner (#111), so the deploy key of `assayer-runs` never reaches the agent job, which only encrypts what is to be saved. Needs the key pair of `scripts/setup-transcript-key.sh`.
 - ADR 0003 records what a probe on a real runner showed about keeping the subscription token out of the agents' reach (#109).
 - The implement and fix review tasks publish nothing when a run changes `docs/adr/` or `GLOSSARY.md`, as already for `.github/` and `scripts/` (#106), and the comment names the protected paths the run changed. A spec that needs an ADR or a glossary term gets it from the maintainer before being handed to the factory.
 - The implement task no longer requires the `spec` label (#125): an issue written by the maintainer and labelled `ready-for-agent` runs when `ai-sdlc:implement` is applied. A sub-issue and an issue labelled `local-only` are refused with a comment. `docs/agents/triage-labels.md` says when triage applies `local-only`.

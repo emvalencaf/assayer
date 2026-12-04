@@ -24,8 +24,20 @@ stored as the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 Runners are disposable, so every agent run saves its transcript to the private repository
 `emvalencaf/assayer-runs`. The `assayer` repository stays public.
 
-- Saved by a step after the agent, with `if: always()`, so failed runs are kept. Every
-  task uses `.github/actions/save-transcript` (`scripts/save_transcripts.py`).
+- Saved also when the agent fails or is cancelled. Every task uses
+  `.github/actions/save-transcript` (`scripts/save_transcripts.py`). Review and
+  documentation run it as a step after the agent, with `if: always()`.
+- Implement and fix review, whose agent has a shell, save from a separate job
+  ([ADR 0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md)).
+  The agent job packs the transcripts, subagent metadata, execution file and answer and
+  the packing step's findings, and encrypts them with `.github/transcript-key.pem`
+  (`scripts/seal_transcripts.py`) into the `agent-transcript` artifact, kept 14 days.
+  The `Save the transcript` job, on a clean runner, decrypts it with the
+  `ASSAYER_RUNS_TRANSCRIPT_KEY` secret and saves it. The artifact is named after the
+  run attempt. If only the save fails, re-run that job while the artifact lasts:
+  re-running the agent job too saves the new attempt's transcript, not the old one.
+- Remaining risk: code on the agent runner can alter, forge or drop the transcript
+  before it is encrypted.
 - Path: `<task>/<date>-<run_id>-<session_id>.jsonl`, with subagent transcripts under
   `<task>/<date>-<run_id>-<session_id>/subagents/`.
 - Read from `~/.claude/projects/` on the runner. The action's `session_id` output is empty
@@ -35,6 +47,8 @@ Runners are disposable, so every agent run saves its transcript to the private r
   trusts a host on first use.
 - Written with a deploy key that can only write to `assayer-runs` and is given only to that
   step.
+- `scripts/setup-transcript-key.sh` creates or replaces the key pair: it sets the secret
+  and writes the certificate, to be committed. A replaced key opens no older artifact.
 - `show_full_output` stays off and the `ACTIONS_STEP_DEBUG` secret stays unset: logs of a
   public repository are public.
 
@@ -44,6 +58,8 @@ Runners are disposable, so every agent run saves its transcript to the private r
 private key), whether or not the value is ours, and the exact values a step already holds,
 also as they appear inside JSON. No step gets a secret in order to detect it.
 
+- **Sealing step:** in implement and fix review, redacts the agent job's `GITHUB_TOKEN`
+  by value before encrypting, since the job that saves holds another one.
 - **Saving step:** examines the main transcript, the subagent transcripts and their
   metadata, and the agent's execution file and answer. It compares the deploy key and the
   job's `GITHUB_TOKEN` by value. The subscription token is found by its format only, since
@@ -197,12 +213,12 @@ label.
   ready with the maintainer's token starts the review.
 - **On merge:** the factory closes the delivered tickets, and the spec once no ticket is
   left. `Closes` does not, because `development` is not the default branch.
-- **Transcripts:** saved under `implement/`, from a restored checkout.
-- **Limits:** the agent has a shell on its runner, so it could reach the deploy key of
-  `assayer-runs` used later in that job; the maintainer's token is never there. It could
+- **Transcripts:** saved under `implement/`, sealed from a restored checkout and saved by
+  a separate job (see "Session transcripts").
+- **Limits:** the agent has a shell on its runner, where neither the maintainer's token
+  nor a key of `assayer-runs` ever is. It could alter its own transcript, and could
   also write cache entries that other workflows restore, so neither CI nor any workflow that
   holds a credential or publishes uses a cache (`tests/scripts/test_implement_workflows.py`).
-  The reach of the deploy key waits for the hardening of #89.
 - **Triggers next:** CI and the review task.
 - **Human re-enters:** the review findings (fixed by hand or by "Fix review") and merging.
   Tickets done by hand go on the same branch, and the maintainer closes them.
@@ -399,6 +415,8 @@ The first documentation run (pull request #115, the preparation of 0.2.0) showed
 
 ## To verify while building
 
+- Saving from a separate job (#111), on the first implement run after it: that the agent
+  job's artifact is opened and the transcript saved under `implement/`.
 - Fix review, on its first run: that the `pull_request` label event runs the workflow with
   no launcher on `master`; that the job's `GITHUB_TOKEN` labels and comments on the pull
   request; that the push starts CI and no review; that the agent restores the checkout and

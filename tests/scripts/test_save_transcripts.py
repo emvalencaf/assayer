@@ -254,3 +254,14 @@ def test_a_job_with_no_agent_records_findings_and_prints_nothing_apart(save, run
     assert result.returncode == 0, result.stderr
     assert result.stdout + result.stderr == quiet.stdout + quiet.stderr
     assert [name.split("/")[0] for name in saved_files(runs)] == ["alerts"]
+
+
+def test_a_finding_reported_twice_is_recorded_once(save, projects, runs, tmp_path):
+    transcript(projects, "abc")
+    findings = tmp_path / "findings.json"
+    findings.write_text(json.dumps([["private key format", "the execution file"]] * 2))
+
+    assert save("--findings", str(findings)).returncode == 0
+
+    (alert,) = [name for name in saved_files(runs) if name.startswith("alerts/")]
+    assert git("show", f"main:{alert}", cwd=runs).count("private key format") == 1
