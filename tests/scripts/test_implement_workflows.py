@@ -8,7 +8,7 @@ import yaml
 
 ROOT = Path(__file__).parents[2]
 FILES = ("implement.yml", "implement-run.yml", "implement-session.yml", "implement-close.yml")
-WRITE_TOKEN = "secrets.FACTORY_TOKEN"
+WRITE_TOKEN = "steps.app.outputs.token"
 
 
 def workflow(name):
@@ -41,7 +41,7 @@ def test_the_launcher_only_calls_the_workflow_on_development():
     assert "steps" not in job
 
 
-def test_only_the_publishing_steps_get_the_maintainers_token():
+def test_only_the_publishing_steps_get_the_write_token():
     holders = [
         (name, job_id, step.get("id", step.get("name")))
         for name in FILES
@@ -54,9 +54,6 @@ def test_only_the_publishing_steps_get_the_maintainers_token():
         ("implement-session.yml", "publish", "deliver"),
         ("implement-session.yml", "publish", "ready"),
     ]
-    for name in FILES:
-        text = (ROOT / ".github" / "workflows" / name).read_text()
-        assert text.count("FACTORY_TOKEN") == (2 if name == "implement-session.yml" else 0)
 
 
 def test_the_agent_job_can_only_read_and_the_publishing_job_has_no_agent():

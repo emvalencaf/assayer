@@ -4,13 +4,13 @@
 # ///
 """Publish the work of an implement or fix review run, from the package its checks let through.
 
-``deliver`` and ``ready`` are the only commands that run with the maintainer's token:
+``deliver`` and ``ready`` are the only commands that run with the App's token:
 ``deliver`` returns a ready pull request to draft, pushes the branch and opens or updates
 the draft; ``ready`` marks it ready. ``ci`` waits for the CI run of the pushed commit, and
 ``report`` comments the outcome and the handoff on the spec.
 
 ``deliver-fix`` and ``report-fix`` do it for a fix review run. The first pushes with the
-maintainer's token and leaves the pull request as it is; a branch that moved during the run
+App's token and leaves the pull request as it is; a branch that moved during the run
 gets nothing. The second reports on the spec, and on the pull request only for that case.
 
 Nothing in the package is run: it is read as text, and the branch is pushed unchecked out.

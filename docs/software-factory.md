@@ -128,11 +128,39 @@ the skill is not reviewed by its own new instructions.
   after six months at most and must be renewed:
   `gh api -X PUT repos/emvalencaf/assayer/interaction-limits -f limit=collaborators_only -f expiry=six_months`
 - No `pull_request_target`.
-- Agent runs start only for the maintainer's actions on branches of this repository.
-  Fork PRs receive no secrets and get the deterministic checks only.
+- Agent runs start only for the maintainer's actions on branches of this repository, and
+  the reviews also for the factory's App (see "The factory's identity"). Fork PRs
+  receive no secrets and get the deterministic checks only.
 - Bots allowed to trigger a run are listed by name, never `*`.
 - In a job that receives a secret, every third-party action is pinned to a commit SHA,
   and the agent gets only the tools its task needs.
+
+## The factory's identity
+
+The factory publishes as a GitHub App, `assayer-factory`, installed on `assayer` only, with
+Contents and Pull requests read and write and no access to Workflows.
+
+- **Credentials:** the repository variable `FACTORY_APP_CLIENT_ID` and the secret
+  `FACTORY_APP_PRIVATE_KEY`. The key exists nowhere else.
+- **Token:** each publishing job generates one with `actions/create-github-app-token`,
+  narrowed to those two permissions on this repository. It expires within an hour and is
+  revoked when the job ends. Only the key's token step reads the key.
+- **Does:** pushes branches, opens and edits pull requests and moves them between draft
+  and ready. Comments and labels use the job's `GITHUB_TOKEN`.
+- **Commits:** authored as `assayer-factory[bot]`. The agent job looks up the bot's
+  public id and never holds the key.
+- **Trust rule** (code review, prompt review, closing on merge): the pull request is
+  from a `feat/factory-spec-<number>` branch of this repository and its author is the
+  maintainer or the App. Where a review checks who acts, each of `actor` and
+  `triggering_actor` is the maintainer or the App, and the Claude action lists the App
+  in `allowed_bots`.
+- **Setting it up:** `scripts/setup-factory-app.sh`.
+
+The Claude action does not trust a pull request written by a bot: it disables git hooks
+and denies commands that run code from the checkout. The reviews keep that. The fix
+review turns it off (`restrict_untrusted_prs: false`), or its agent could not run the
+tests: the branch is the factory's own, only the maintainer starts the run, and the
+implement task already gives the agent an open shell on it.
 
 ## Comment lint
 
@@ -194,12 +222,12 @@ label.
   plus the factory's earlier handoffs. There is no review inside the session.
 - **Branch:** `feat/factory-spec-<number>`, cut from `development`. A resumed run uses the
   same branch and pull request, and merges `development` into it first.
-- **Tokens:** the agent job holds a read-only token. The maintainer's fine-grained token,
-  `FACTORY_TOKEN` (contents and pull requests, no workflows), goes only to the steps that
-  push, open the pull request and mark it draft or ready, in another job on a clean
-  runner. Comments and labels use the job's `GITHUB_TOKEN`. The launcher passes every
-  secret on (`secrets: inherit`), so that a new one does not change it. Why two jobs and an
-  open shell: [ADR 0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md).
+- **Tokens:** the agent job holds a read-only token. The App's token (see "The factory's
+  identity") goes only to the steps that push, open the pull request and mark it draft
+  or ready, in another job on a clean runner. Comments and labels use the job's
+  `GITHUB_TOKEN`. The launcher passes every secret on (`secrets: inherit`), so that a
+  new one does not change it. Why two jobs and an open shell: [ADR
+  0003](adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md).
 - **Agent limits:** a shell, writes, subagents and an open network (restricting it: #89).
   Sonnet, subagents included; 2 hours for the agent, 150 minutes for its job.
 - **Subscription token:** the agent's commands get a scrubbed environment
@@ -223,12 +251,12 @@ label.
   outcome, the tickets left and why, and the handoff. A failed or timed-out run still
   publishes what reached the branch.
 - **Ready:** only when the agent finished, no ticket is left and CI is green. Marking it
-  ready with the maintainer's token starts the review.
+  ready with the App's token starts the review.
 - **On merge:** the factory closes the delivered tickets, and the spec once no ticket is
   left. `Closes` does not, because `development` is not the default branch.
 - **Transcripts:** saved under `implement/`, sealed from a restored checkout and saved by
   a separate job (see "Session transcripts").
-- **Limits:** the agent has a shell on its runner, where neither the maintainer's token
+- **Limits:** the agent has a shell on its runner, where neither the App's key or token
   nor a key of `assayer-runs` ever is. It could alter its own transcript, and could
   also write cache entries that other workflows restore, so neither CI nor any workflow that
   holds a credential or publishes uses a cache (`tests/scripts/test_implement_workflows.py`).
@@ -242,10 +270,10 @@ Two reviews, each with its own workflow, run and comment: the code review
 (`.github/workflows/review.yml`) and the prompt review
 (`.github/workflows/prompt-review.yml`). Informative: not required checks.
 
-- **Trigger:** the maintainer opens, reopens or marks ready a PR into `development` from a
-  `feat/factory-spec-<number>` branch. Drafts are skipped, and a push alone starts nothing.
-  On any other branch the job is skipped: that work is reviewed in the local session that
-  wrote it.
+- **Trigger:** the maintainer or the App opens, reopens or marks ready a PR into
+  `development` from a `feat/factory-spec-<number>` branch. Drafts are skipped, and a
+  push alone starts nothing. On any other branch the job is skipped: that work is
+  reviewed in the local session that wrote it.
 - **Which review reads a file:** in CI, `scripts/prepare_review.py` says; the
   `prompt-review` skill states the same rules for a run by hand.
   - Prompt review: `.github/prompts/`, `docs/agents/`, the root `AGENTS.md` and
@@ -344,19 +372,19 @@ Two reviews, each with its own workflow, run and comment: the code review
   files are all among `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `README.md` and
   `.wiki/` (`scripts/release_pr.py`). With any other file it is an ordinary PR: this task does
   not run.
-- **Trigger:** the maintainer opens, reopens or marks ready a release preparation, with
-  the review task's conditions on who acts. Drafts are skipped and a push alone starts nothing;
-  to run again, the maintainer turns the PR into a draft and marks it ready. No label and
-  no launcher on `master`. PRs into `master` start no agent.
+- **Trigger:** the maintainer opens, reopens or marks ready a release preparation.
+  Unlike the reviews, it does not accept the App. Drafts are skipped and a push alone
+  starts nothing; to run again, the maintainer turns the PR into a draft and marks it
+  ready. No label and no launcher on `master`. PRs into `master` start no agent.
 - **Workflow:** `.github/workflows/document.yml`.
 - **Does:** reads the changes from the latest release tag `vX.Y.Z`, ancestor or not, to the
   head of the PR (the job fails when there is no such tag); maintains `.wiki/` with the `okf` skill, within the scope that
   `.wiki/index.md` declares; updates `README.md` only where the release made it wrong or
   incomplete, keeping the sections of `CODE_STANDARDS.md`. The prompt is
   `.github/prompts/document.md`.
-- **Writes:** one commit on the PR's branch, or nothing when there is nothing to document.
-  It is pushed with `FACTORY_TOKEN`, so that CI starts. It never writes ADRs or
-  `GLOSSARY.md`, and lists no candidates for them.
+- **Writes:** one commit on the PR's branch, or nothing when there is nothing to
+  document. It is authored by the App's bot and pushed with the App's token, so that CI
+  starts. It never writes ADRs or `GLOSSARY.md`, and lists no candidates for them.
 - **Agent limits:** reads files and writes under `.wiki/` and to `README.md`; no shell, no
   network. Sonnet; 15 minutes for the agent, 20 for its job.
 - **Before publishing:** a plain step validates the wiki with `--strict`. Nothing is
@@ -428,6 +456,9 @@ The first documentation run (pull request #115, the preparation of 0.2.0) showed
 
 ## To verify while building
 
+- The App, on the next real spec: that it opens the pull request, CI runs, marking it ready
+  starts the review, the review works on a bot-authored pull request (the copies in
+  `.claude-pr/` included) and the merge closes the tickets.
 - Saving from a separate job (#111), on the first implement run after it: that the agent
   job's artifact is opened and the transcript saved under `implement/`.
 - Fix review, on its first run: that the `pull_request` label event runs the workflow with

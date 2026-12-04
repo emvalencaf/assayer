@@ -34,13 +34,14 @@ def test_it_starts_when_a_pull_request_into_development_becomes_ready():
     }
 
 
-def test_the_same_people_may_start_it_as_the_review_on_a_release_branch():
-    review = workflow("review.yml")["jobs"]["review"]["if"]
-    people = review.removesuffix(" && startsWith(github.head_ref, 'feat/factory-spec-')")
-
-    assert people != review
+def test_only_the_maintainer_starts_it_on_a_release_branch():
+    # the App opens no release pull request, so the maintainer alone
     assert workflow()["jobs"]["agent"]["if"] == (
-        f"{people} && startsWith(github.head_ref, 'chore/release-')"
+        "github.event.pull_request.head.repo.full_name == github.repository && "
+        "github.event.pull_request.user.login == github.repository_owner && "
+        "github.actor == github.repository_owner && "
+        "github.triggering_actor == github.repository_owner && "
+        "!github.event.pull_request.draft && startsWith(github.head_ref, 'chore/release-')"
     )
 
 
@@ -95,17 +96,17 @@ def test_what_runs_after_the_agent_was_copied_before_it():
     assert steps[-2:] == ["Restore the checkout", "Save the transcript"]
 
 
-def test_only_the_push_gets_the_maintainers_token_in_a_job_with_no_agent():
+def test_only_the_push_gets_the_write_token_in_a_job_with_no_agent():
     jobs = workflow()["jobs"]
     holders = [
         (job_id, step.get("id", step.get("name")))
         for job_id, job in jobs.items()
         for step in job["steps"]
-        if "FACTORY_TOKEN" in str(step)
+        if "steps.app.outputs.token" in str(step)
     ]
 
     assert holders == [("publish", "push")]
-    assert str(jobs).count("FACTORY_TOKEN") == 1
+    assert str(jobs).count("steps.app.outputs.token") == 1
     assert "claude" not in str(jobs["publish"])
     assert named("publish", "push")["if"] == "steps.check.outputs.publish == 'true'"
     assert workflow()["permissions"] == {"contents": "read", "pull-requests": "read"}

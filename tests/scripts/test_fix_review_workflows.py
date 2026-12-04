@@ -64,17 +64,17 @@ def test_the_label_is_taken_off_however_the_run_ends():
     assert "finish-fix" in finish["steps"][-1]["run"]
 
 
-def test_only_the_push_gets_the_maintainers_token_and_the_agent_only_reads():
+def test_only_the_push_gets_the_write_token_and_the_agent_only_reads():
     session = jobs("fix-review-session.yml")
     holders = [
         (job_id, step.get("id", step.get("name")))
         for job_id, job in session.items()
         for step in job["steps"]
-        if "FACTORY_TOKEN" in str(step)
+        if "steps.app.outputs.token" in str(step)
     ]
 
     assert holders == [("publish", "deliver")]
-    assert "FACTORY_TOKEN" not in str(jobs("fix-review.yml"))
+    assert "steps.app" not in str(jobs("fix-review.yml"))
     assert set(session["agent"]["permissions"].values()) == {"read"}
     assert "claude" not in str(session["publish"])
 
@@ -95,7 +95,8 @@ def test_the_agent_has_the_limits_of_an_implement_run():
     implement = yaml.safe_load((ROOT / ".github/workflows/implement-session.yml").read_text())
     (other,) = [s for s in implement["jobs"]["agent"]["steps"] if s.get("id") == "agent"]
 
-    assert agent["with"] == other["with"]
+    # the pull request is the App's, so only this one lifts the action's restriction
+    assert agent["with"] == other["with"] | {"restrict_untrusted_prs": False}
     assert agent["timeout-minutes"] == 120
     assert named("save", "Save the transcript")["with"]["task"] == "fix-review"
     assert "--prompt fix-review" in named("agent", "prompt")["run"]
