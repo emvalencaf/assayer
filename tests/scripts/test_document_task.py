@@ -55,6 +55,7 @@ def pack(run, repo, check=True):
         "pack",
         *("--head", head_of(repo), "--head-ref", BRANCH),
         *("--package", package, "--findings", repo.parent / "findings.json"),
+        *("--author-name", "app[bot]", "--author-email", "1+app[bot]@users.noreply.github.com"),
         cwd=repo,
         check=check,
     )
@@ -131,6 +132,8 @@ def test_the_documentation_is_committed_and_packed(run, repo):
     message = git("log", "-1", "--format=%B", commit_id, cwd=repo)
     assert message.startswith("docs(release): document the changes of 1.2.3\n\n")
     assert "\nCo-Authored-By: Claude Sonnet <noreply@anthropic.com>" in message
+    author = git("log", "-1", "--format=%an <%ae>", commit_id, cwd=repo)
+    assert author == "app[bot] <1+app[bot]@users.noreply.github.com>"
     assert found(repo) == []
 
 

@@ -65,11 +65,18 @@ jobs:
         run: |
           git switch -C "$BRANCH" "$START"
           git update-ref refs/remotes/origin/development "$DEV"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # the scripts of this job, as development has them
           mkdir -p "$RUNNER_TEMP/factory"
           git archive "$DEV" scripts | tar -x -C "$RUNNER_TEMP/factory"
+
+      # the public id of the App's bot, for the author of the commits: no key is needed
+      - name: Look up the App's bot
+        id: bot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "users/assayer-factory%5Bbot%5D" --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
       - name: Load the prompt from the stable branch
         id: prompt
@@ -92,6 +99,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          # the action sets the git identity itself, over any set before it
+          bot_name: assayer-factory[bot]
+          bot_id: ${{ steps.bot.outputs.id }}
           show_full_output: false
           settings: |
             {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
@@ -190,11 +200,22 @@ jobs:
           deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
           findings: ${{ runner.temp }}/second-findings.json
 
+      - name: Create the App's token
+        id: app
+        if: steps.check.outputs.publish == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Push and open the pull request
         id: deliver
         if: steps.check.outputs.publish == 'true'
         env:
-          GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           uv run --no-project scripts/factory_publish.py deliver --repo "$GITHUB_REPOSITORY" \
             --number "$NUMBER" --branch "$BRANCH" --dev "$DEV" --agent "$OUTCOME" \
@@ -214,7 +235,7 @@ jobs:
         id: ready
         if: steps.ci.outputs.ci == 'success'
         env:
-          GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ steps.deliver.outputs.pr }}
         run: |
           uv run --no-project scripts/factory_publish.py ready --repo "$GITHUB_REPOSITORY" \

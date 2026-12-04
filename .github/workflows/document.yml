@@ -65,6 +65,16 @@ jobs:
           uv run --no-project scripts/load_prompt.py --prompt document \
             --first-line "Document the release prepared by pull request #$NUMBER of this repository."
 
+      # the public id of the App's bot, for the author of the commits: no key is needed
+      - name: Look up the App's bot
+        id: bot
+        if: steps.scope.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "users/assayer-factory%5Bbot%5D" --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
       - name: Prepare what the agent reads
         if: steps.scope.outputs.release == 'true'
         run: |
@@ -99,10 +109,14 @@ jobs:
       - name: Check, commit and pack what may be published
         id: pack
         if: steps.agent.outcome == 'success'
+        env:
+          BOT_ID: ${{ steps.bot.outputs.id }}
         run: |
           uv run --no-project "$RUNNER_TEMP/factory/scripts/document_task.py" pack \
             --head "$HEAD" --head-ref "$HEAD_REF" --package "$RUNNER_TEMP/package" \
-            --findings "$RUNNER_TEMP/findings.json"
+            --findings "$RUNNER_TEMP/findings.json" \
+            --author-name "assayer-factory[bot]" \
+            --author-email "${BOT_ID}+assayer-factory[bot]@users.noreply.github.com"
 
       - name: Hand the package over
         if: steps.pack.outputs.publish == 'true'
@@ -166,12 +180,23 @@ jobs:
           deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
           findings: ${{ runner.temp }}/second-findings.json
 
-      # the maintainer's token, so that the push starts CI
+      - name: Create the App's token
+        id: app
+        if: steps.check.outputs.publish == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # the App's token, so that the push starts CI
       - name: Push to the release branch
         id: push
         if: steps.check.outputs.publish == 'true'
         env:
-          GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           COMMIT: ${{ steps.check.outputs.commit }}
         run: |
           uv run --no-project scripts/document_task.py push --commit "$COMMIT" --branch "$HEAD_REF"

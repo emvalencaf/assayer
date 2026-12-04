@@ -7,7 +7,7 @@
 ``scope`` says whether the pull request prepares a release, and ``inputs`` writes what the
 agent reads: the changes since the latest release tag. ``pack`` commits what the agent left
 and packages it; ``unpack`` examines the package again in the publishing job, and ``push``,
-the only command that runs with the maintainer's token, pushes it to the release branch.
+the only command that runs with the App's token, pushes it to the release branch.
 
 Only ``.wiki/`` and ``README.md`` are published. Nothing is published when a secret is
 found, which is not announced, because the logs of a public repository are public.
@@ -38,12 +38,6 @@ ACTION_FILES = (
     "AGENTS.md",
     "CLAUDE.md",
     "CLAUDE.local.md",
-)
-IDENTITY = (
-    "-c",
-    "user.name=github-actions[bot]",
-    "-c",
-    "user.email=41898282+github-actions[bot]@users.noreply.github.com",
 )
 
 
@@ -142,7 +136,8 @@ def pack(args):
         "the latest release.\n\n"
         "Co-Authored-By: Claude Sonnet <noreply@anthropic.com>\n"
     )
-    git(*IDENTITY, "commit", "-q", "--no-verify", "-m", message)
+    identity = ("-c", f"user.name={args.author_name}", "-c", f"user.email={args.author_email}")
+    git(*identity, "commit", "-q", "--no-verify", "-m", message)
     commit = git("rev-parse", "HEAD").strip()
     if bad := refused_paths(args.head, commit):
         stop(bad)
@@ -193,7 +188,7 @@ def main():
 
     command(scope, "base", "head", "head-ref")
     command(inputs, "head", paths=("out",))
-    command(pack, "head", "head-ref", paths=("package", "findings"))
+    command(pack, "head", "head-ref", "author-name", "author-email", paths=("package", "findings"))
     command(unpack, "head", paths=("package", "findings"))
     command(push, "commit", "branch")
 

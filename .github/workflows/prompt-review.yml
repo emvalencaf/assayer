@@ -22,13 +22,15 @@ permissions:
 jobs:
   prompt-review:
     name: Agent prompt review
-    # Only the maintainer's actions on the factory's ready pull requests: local sessions review
-    # their own work.
+    # Only the maintainer's or the App's actions on the factory's ready pull requests: local
+    # sessions review their own work.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner &&
+      (github.event.pull_request.user.login == github.repository_owner ||
+      github.event.pull_request.user.login == 'assayer-factory[bot]') &&
+      (github.actor == github.repository_owner || github.actor == 'assayer-factory[bot]') &&
+      (github.triggering_actor == github.repository_owner ||
+      github.triggering_actor == 'assayer-factory[bot]') &&
       !github.event.pull_request.draft && startsWith(github.head_ref, 'feat/factory-spec-')
     concurrency:
       group: prompt-review-${{ github.event.pull_request.number }}
@@ -76,6 +78,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          allowed_bots: assayer-factory
           show_full_output: false
           # No shell, no writes and no network: the agent reads the checkout and answers.
           claude_args: |
