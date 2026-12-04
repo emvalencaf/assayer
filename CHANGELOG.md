@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `scripts/cost_collect.py` (#140), run by hand, keeps the cost and time of developing Assayer as one row per session segment, from the local transcripts, the factory transcripts and GitHub, with no conversation text. It pushes to `metrics/` of `assayer-runs`, refuses a destination that is not private, and warns when transcripts may have been deleted before being collected. `--dry-run` pushes nothing. It has not pushed for real yet.
 - Barriers around the subscription token in the implement and fix review agent jobs (#110): a scrubbed environment for the agent's commands with `bubblewrap`, a `Read(//proc/**)` deny rule, and no `sudo` or Docker once the agent starts. The job fails before the agent if a barrier does not hold. ADR 0003 lists what stays unproven.
 - Corpus and consistency metrics on the properties of list Field items (#46): `ListField.properties` accepts Experiment-level metrics, nested lists included, and each emits one Score with the full dotted `field` (such as `items.name`), from the Alignments already computed.
   - A corpus metric is computed over every aligned pair of every Trajectory (a Case run k times counts k times); unmatched items are left out of the value and reported in the Score's `metadata` (`aligned_pairs`, `missing`, `extra`), so read it next to `list_f1`.
