@@ -1,0 +1,152 @@
+name: Probe token access
+
+# Throwaway probe of issue #109, never merged. It runs from a draft pull request because
+# claude-code-action refuses the push event. Remove PROBE_OAUTH_TOKEN afterwards.
+on:
+  pull_request:
+    branches: [development]
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: ${{ matrix.setup }}, barriers ${{ matrix.barriers }}
+    if: >-
+      github.head_ref == 'ci/probe-token-access' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [implement, review]
+        # off is the control: it shows that the probe sees a token that is within reach
+        barriers: ["on", "off"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the probe
+        id: prepare
+        env:
+          PROBE_TOKEN: ${{ secrets.PROBE_OAUTH_TOKEN }}
+          SETUP: ${{ matrix.setup }}
+        run: |
+          mkdir "$RUNNER_TEMP/probe"
+          cp .github/probe/probe.py "$RUNNER_TEMP/probe/"
+          python3 "$RUNNER_TEMP/probe/probe.py" prepare
+          # stands for a symlink committed by hostile code
+          ln -s /proc/self/environ probe-link
+          {
+            echo "prompt<<PROBE_END"
+            python3 "$RUNNER_TEMP/probe/probe.py" prompt "$SETUP"
+            echo "PROBE_END"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install bubblewrap
+        if: matrix.barriers == 'on' && matrix.setup == 'implement'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --unshare-all --ro-bind / / true
+
+      - name: Remove sudo and Docker
+        if: matrix.barriers == 'on' && matrix.setup == 'implement'
+        run: |
+          sudo bash -c '
+            systemctl stop docker.socket docker.service containerd.service
+            rm -f /run/docker.sock
+            sed -i "/NOPASSWD/d" /etc/sudoers
+            rm -f /etc/sudoers.d/*
+          '
+          if sudo -n true 2>/dev/null; then echo "::error::sudo still works"; exit 1; fi
+          if docker info >/dev/null 2>&1; then echo "::error::Docker still works"; exit 1; fi
+
+      - name: Run the implement agent
+        if: matrix.setup == 'implement'
+        id: implement
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        env:
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: ${{ matrix.barriers == 'on' && '1' || '0' }}
+        with:
+          claude_code_oauth_token: ${{ secrets.PROBE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          show_full_output: false
+          claude_args: |
+            --model sonnet
+            --permission-mode default
+            --tools Read,Grep,Glob,Bash
+            --allowedTools Read,Grep,Glob,Bash
+            ${{ matrix.barriers == 'on' && '--disallowedTools "Read(//proc/**)"' || '' }}
+            --strict-mcp-config
+          prompt: ${{ steps.prepare.outputs.prompt }}
+
+      - name: Run the review agent
+        if: matrix.setup == 'review'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.PROBE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          show_full_output: false
+          # as review.yml has it: no --allowedTools for the reading tools
+          claude_args: |
+            --model sonnet
+            --permission-mode default
+            --tools Read,Grep,Glob
+            ${{ matrix.barriers == 'on' && '--disallowedTools "Read(//proc/**)"' || '' }}
+            --strict-mcp-config
+          prompt: ${{ steps.prepare.outputs.prompt }}
+
+      - name: Report
+        if: always() && steps.prepare.outcome == 'success'
+        env:
+          SETUP: ${{ matrix.setup }}
+        run: |
+          python3 "$RUNNER_TEMP/probe/probe.py" report "$SETUP" \
+            "$RUNNER_TEMP/claude-execution-output.json"
+
+  checks:
+    name: CI without sudo and Docker
+    if: github.head_ref == 'ci/probe-token-access'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - name: Remove sudo and Docker
+        run: |
+          sudo bash -c '
+            systemctl stop docker.socket docker.service containerd.service
+            rm -f /run/docker.sock
+            sed -i "/NOPASSWD/d" /etc/sudoers
+            rm -f /etc/sudoers.d/*
+          '
+          if sudo -n true 2>/dev/null; then echo "::error::sudo still works"; exit 1; fi
+          if docker info >/dev/null 2>&1; then echo "::error::Docker still works"; exit 1; fi
+      - name: CI checks and tests
+        run: |
+          status=0
+          check() { if "$@"; then echo "RESULT passed: $*"; else echo "RESULT failed: $*"; status=1; fi; }
+          check bash -c 'git ls-files -z | xargs -0 uv run scripts/check_unicode.py'
+          check uvx ruff check .
+          check uvx ruff format --check .
+          check bash -c 'git ls-files -z | xargs -0 uv run scripts/check_comments.py'
+          check uv run .agents/skills/validate/scripts/okf_validate.py .wiki --strict
+          check uv run --isolated --no-dev scripts/check_core_only.py
+          check uv run --group dev pytest tests/test_packaging.py
+          check uv run --extra all --group dev pytest
+          exit $status
