@@ -441,6 +441,22 @@ scripts/set-budget.sh --clear       # remove it (add --global for the global one
 `CLAUDE_BUDGET_USD` overrides both files. The cost is the estimate reported by
 Claude Code, not your invoice.
 
+### Cost and time dashboard
+
+For the maintainer: it reads the private `assayer-runs` repository, so it needs
+`gh` logged in with access to it. Run it by hand from a checkout:
+
+```bash
+uv run scripts/cost_collect.py --dry-run   # collect and render, push nothing
+uv run scripts/cost_collect.py             # also push the rows to metrics/ of assayer-runs
+```
+
+Both write `.claude/usage/cost-dashboard.html` (git-ignored) in the checkout that
+ran them. It holds costs: open it locally and never publish or share it. A dry run
+shows the rows already pushed plus the ones just collected, and keeps none of
+them, so push before Claude Code deletes old transcripts. Costs are an API
+equivalent, not a bill, and their split by segment is approximate.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Roadmap
