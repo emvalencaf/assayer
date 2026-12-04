@@ -38,6 +38,12 @@ Runners are disposable, so every agent run saves its transcript to the private r
   re-running the agent job too saves the new attempt's transcript, not the old one.
 - Remaining risk: code on the agent runner can alter, forge or drop the transcript
   before it is encrypted.
+- Their agent's shell commands go through `rtk-oss` (a `PreToolUse` hook running
+  `rtk hook claude`), a pinned release checked by SHA-256, with telemetry disabled
+  (#130). The job writes `rtk gain --format json` after the agent, and it travels in the
+  sealed package. Only the numbers of its summary are saved, as
+  `<task>/<date>-<run_id>-rtk-gain-<digest>.json`. They are RTK's own estimate over
+  command output, not a billing figure, and the agent can alter them.
 - Path: `<task>/<date>-<run_id>-<session_id>.jsonl`, with subagent transcripts under
   `<task>/<date>-<run_id>-<session_id>/subagents/`.
 - Read from `~/.claude/projects/` on the runner. The action's `session_id` output is empty

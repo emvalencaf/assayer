@@ -5,8 +5,9 @@
 """Encrypt what the agent job saves, and decrypt it on a clean runner.
 
 ``seal`` runs where the agent had a shell and holds only the public certificate. It packs
-the transcripts, the execution file and the findings of the packing step, redacts there
-the one secret that job holds, its ``GITHUB_TOKEN``, and encrypts the whole. ``open`` runs
+the transcripts, the execution file, the findings of the packing step and the RTK summary
+when there is one, redacts the one secret that job holds, its ``GITHUB_TOKEN``, from all but
+that summary, of which the saving job keeps only numbers, and encrypts the whole. ``open`` runs
 in the job that saves, with the private key in ``ASSAYER_RUNS_TRANSCRIPT_KEY``. Why:
 docs/adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md
 
@@ -42,6 +43,8 @@ def collect(args, tree):
     findings = examine_execution_file(args.execution_file, values) + read_findings(args.findings)
     if args.execution_file.is_file():
         shutil.copyfile(args.execution_file, tree / "execution.json")
+    if args.rtk_gain and args.rtk_gain.is_file():
+        shutil.copyfile(args.rtk_gain, tree / "rtk-gain.json")
     for transcript in sorted(args.projects.glob("*/*.jsonl")):
         folder = tree / "projects" / transcript.parent.name
         for copy in copy_session(transcript, folder, transcript.stem):
@@ -100,6 +103,7 @@ def main():
     command.add_argument("--execution-file", required=True, type=Path)
     command.add_argument("--findings", required=True, type=Path)
     command.add_argument("--certificate", required=True, type=Path)
+    command.add_argument("--rtk-gain", type=Path, help="may not exist")
     command.add_argument("--out", required=True, type=Path)
     command = commands.add_parser("open")
     command.set_defaults(action=open_package)

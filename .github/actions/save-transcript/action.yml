@@ -20,6 +20,9 @@ inputs:
   findings:
     description: Optional JSON file of secrets another step found, added to the alert
     default: ""
+  rtk-gain:
+    description: Optional output of rtk gain, of which only the known numbers are saved
+    default: ""
 
 runs:
   using: composite
@@ -33,6 +36,7 @@ runs:
         EXECUTION_FILE: ${{ inputs.execution-file }}
         FINDINGS: ${{ inputs.findings }}
         PROJECTS: ${{ inputs.projects }}
+        RTK_GAIN: ${{ inputs.rtk-gain }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
@@ -47,5 +51,6 @@ runs:
           --known-hosts "$RUNNER_TEMP/known_hosts" \
           --execution-file "$EXECUTION_FILE" \
           --findings "$FINDINGS" \
+          --rtk-gain "$RTK_GAIN" \
           --run-url "$RUN_URL" \
           ${PROJECTS:+--projects "$PROJECTS"}

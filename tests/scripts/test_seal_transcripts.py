@@ -38,7 +38,7 @@ def run(*args, **env):
     )
 
 
-def seal(tmp_path, certificate, **env):
+def seal(tmp_path, certificate, extra=(), **env):
     return run(
         "seal",
         "--projects",
@@ -51,6 +51,7 @@ def seal(tmp_path, certificate, **env):
         certificate,
         "--out",
         tmp_path / "sealed",
+        *extra,
         **env,
     )
 
@@ -198,3 +199,16 @@ def test_a_link_in_the_package_is_refused(tmp_path, keys):
 
     assert result.returncode == 1
     assert not (tmp_path / "opened" / "findings.json").is_symlink()
+
+
+@pytest.mark.parametrize("content", ['{"summary": {"total_commands": 3}}', None])
+def test_the_rtk_summary_travels_when_there_is_one(tmp_path, keys, content):
+    summary = tmp_path / "rtk-gain.json"
+    if content:
+        summary.write_text(content)
+    result = seal(tmp_path, keys[1], extra=["--rtk-gain", summary])
+    assert result.returncode == 0, result.stderr
+
+    copy = opened(tmp_path, keys) / "rtk-gain.json"
+
+    assert (copy.read_text() if copy.exists() else None) == content
