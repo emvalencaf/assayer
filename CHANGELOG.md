@@ -3,6 +3,30 @@
 ## [Unreleased]
 
 ### Added
+- The cost dashboard (#129) reads every page of the lists nested in issues and
+  pull requests, links a run-only factory `implement` row by the issue its run is
+  titled after, and counts apart the runs whose link is unknown. It reads a
+  factory session saved under two runs once, ends a typed command at the next
+  maintainer message, keeps planning after ready as rework inside a fix after
+  review, lists every ranked issue, and warns about corrupt transcript lines and
+  an unreadable `settings.json`.
+- `scripts/cost_collect.py` now renders the cost and time dashboard (#142) to
+  the git-ignored `.claude/usage/cost-dashboard.html`, with `--dry-run` too:
+  totals, phases, review against fix after review, calendar time per stage, the
+  most expensive and slowest issues, delivered issues, waste signals and what is
+  missing. Nothing publishes the page.
+- `scripts/cost_classify.py` (#141) computes, from the collected rows and the
+  GitHub data, the phase and side of each segment, rework, fix after review with
+  the origin of the review and where it was fixed, the issue (only from a strong
+  signal) and product or factory. Nothing is written back, so a changed rule
+  reclassifies the history. A review called inside another skill, such as the
+  one `implement` runs, opens no fix after review.
+- `scripts/cost_collect.py` (#140), run by hand, keeps the cost and time of
+  developing Assayer as one row per session segment, from the local transcripts,
+  the factory transcripts and GitHub, with no conversation text. It pushes to
+  `metrics/` of `assayer-runs`, refuses a destination that is not private, and
+  warns when transcripts may have been deleted before being collected.
+  `--dry-run` pushes nothing. It has not pushed for real yet.
 - Barriers around the subscription token in the implement and fix review agent jobs (#110): a scrubbed environment for the agent's commands with `bubblewrap`, a `Read(//proc/**)` deny rule, and no `sudo` or Docker once the agent starts. The job fails before the agent if a barrier does not hold. ADR 0003 lists what stays unproven.
 - Corpus and consistency metrics on the properties of list Field items (#46): `ListField.properties` accepts Experiment-level metrics, nested lists included, and each emits one Score with the full dotted `field` (such as `items.name`), from the Alignments already computed.
   - A corpus metric is computed over every aligned pair of every Trajectory (a Case run k times counts k times); unmatched items are left out of the value and reported in the Score's `metadata` (`aligned_pairs`, `missing`, `extra`), so read it next to `list_f1`.
