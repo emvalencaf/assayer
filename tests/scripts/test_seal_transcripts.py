@@ -38,7 +38,7 @@ def run(*args, **env):
     )
 
 
-def seal(tmp_path, certificate, **env):
+def seal(tmp_path, certificate, extra=(), **env):
     return run(
         "seal",
         "--projects",
@@ -51,6 +51,7 @@ def seal(tmp_path, certificate, **env):
         certificate,
         "--out",
         tmp_path / "sealed",
+        *extra,
         **env,
     )
 
@@ -198,3 +199,32 @@ def test_a_link_in_the_package_is_refused(tmp_path, keys):
 
     assert result.returncode == 1
     assert not (tmp_path / "opened" / "findings.json").is_symlink()
+
+
+@pytest.mark.parametrize("content", ['{"summary": {"total_commands": 3}}', None])
+def test_the_rtk_summary_travels_when_there_is_one(tmp_path, keys, content):
+    summary = tmp_path / "rtk-gain.json"
+    if content:
+        summary.write_text(content)
+    result = seal(tmp_path, keys[1], extra=["--rtk-gain", summary])
+    assert result.returncode == 0, result.stderr
+
+    copy = opened(tmp_path, keys) / "rtk-gain.json"
+
+    assert (copy.read_text() if copy.exists() else None) == content
+
+
+@pytest.mark.parametrize(("content", "mode"), [("{}", 0o000), ("x" * 100_000, 0o600)])
+def test_an_rtk_summary_that_cannot_travel_does_not_stop_the_sealing(
+    agent, tmp_path, keys, content, mode
+):
+    summary = tmp_path / "rtk-gain.json"
+    summary.write_text(content)
+    summary.chmod(mode)
+
+    result = seal(tmp_path, keys[1], extra=["--rtk-gain", summary], GITHUB_TOKEN=JOB_TOKEN)
+
+    assert result.returncode == 0, result.stderr
+    folder = opened(tmp_path, keys)
+    assert not (folder / "rtk-gain.json").exists()
+    assert (folder / "projects" / PROJECT / "abc.jsonl").exists()

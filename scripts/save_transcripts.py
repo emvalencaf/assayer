@@ -14,6 +14,10 @@ redacted before it is committed, and the same push adds a record under ``alerts/
 names it and where it was, never its value. Nothing printed here tells a finding apart,
 because the log of a public repository is public.
 
+The output of ``rtk gain --format json``, when given, is saved as
+``<task>/<date>-<run_id>-rtk-gain-<digest>.json``. It was written where the agent ran, so
+only the known numbers of its summary are kept.
+
 The deploy key is read from ``ASSAYER_RUNS_DEPLOY_KEY`` when set; it is written to a
 temporary file only while this script runs.
 """
@@ -22,6 +26,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import math
 import os
 import shlex
 import shutil
@@ -38,6 +43,16 @@ HELD_VARIABLES = (KEY_VARIABLE, "GITHUB_TOKEN")
 PUSH_ATTEMPTS = 5
 AUTHOR_NAME = "assayer agent runs"
 AUTHOR_EMAIL = "agent-runs@invalid"
+GAIN_FIELDS = (
+    "total_commands",
+    "total_input",
+    "total_output",
+    "total_saved",
+    "avg_savings_pct",
+    "total_time_ms",
+    "avg_time_ms",
+    "oversized_excluded",
+)
 
 
 def copy_session(transcript, folder, name):
@@ -80,6 +95,34 @@ def read_findings(path):
     if not path or not Path(path).is_file():
         return []
     return [(name, where) for name, where in json.loads(Path(path).read_text())]
+
+
+def read_gain(path):
+    """The record to save of an RTK summary, or None when it holds no known number."""
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        summary = json.loads(Path(path).read_bytes())["summary"]
+        numbers = {
+            name: summary[name]
+            for name in GAIN_FIELDS
+            # by exact type: a bool is an int too
+            if type(summary.get(name)) in (int, float) and math.isfinite(summary[name])
+        }
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError):
+        numbers = {}
+    if not numbers:
+        print("save_transcripts: RTK summary not saved", file=sys.stderr)
+        return None
+    return json.dumps({"summary": numbers}) + "\n"
+
+
+def write_gain(clone, args, record):
+    """Write the record, named after its content so that another attempt keeps its own."""
+    digest = hashlib.sha256(record.encode()).hexdigest()[:12]
+    folder = clone / args.task
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{args.date}-{args.run_id}-rtk-gain-{digest}.json").write_text(record)
 
 
 def write_alert(clone, args, findings):
@@ -144,6 +187,7 @@ def main():
     parser.add_argument("--date", default=datetime.datetime.now(datetime.UTC).date().isoformat())
     parser.add_argument("--execution-file", help="exists when the agent ran")
     parser.add_argument("--findings", help="a JSON list of [name, place] to add to the alert")
+    parser.add_argument("--rtk-gain", help="output of rtk gain --format json")
     parser.add_argument("--known-hosts")
     parser.add_argument("--run-url", help="named in an alert record")
     args = parser.parse_args()
@@ -153,11 +197,12 @@ def main():
     found = examine_execution_file(args.execution_file, values) + read_findings(args.findings)
     # a sealed package already carries what the agent job found in the execution file
     findings = list(dict.fromkeys(found))
+    gain = read_gain(args.rtk_gain)
     ran = args.execution_file and Path(args.execution_file).is_file()
     missing = f"save_transcripts: the agent ran and left no transcript in {args.projects}"
     # also what a job with no agent prints when it has findings to record
     idle = "save_transcripts: the agent did not run, nothing to save"
-    if not sessions and not findings:
+    if not sessions and not findings and not gain:
         if ran:
             sys.exit(missing)
         print(idle)
@@ -173,6 +218,8 @@ def main():
             for copy in copy_session(transcript, clone / args.task, name):
                 where = copy.relative_to(clone).as_posix()
                 findings += [(name, where) for name in redact_file(copy, values)]
+        if gain:
+            write_gain(clone, args, gain)
         if findings:
             write_alert(clone, args, findings)
         git("add", "--all", cwd=clone, env=env)

@@ -265,3 +265,92 @@ def test_a_finding_reported_twice_is_recorded_once(save, projects, runs, tmp_pat
 
     (alert,) = [name for name in saved_files(runs) if name.startswith("alerts/")]
     assert git("show", f"main:{alert}", cwd=runs).count("private key format") == 1
+
+
+SUMMARY = {
+    "total_commands": 3,
+    "total_input": 900,
+    "total_output": 600,
+    "total_saved": 300,
+    "avg_savings_pct": 33.3,
+    "total_time_ms": 12,
+    "avg_time_ms": 4,
+    "oversized_excluded": 0,
+}
+GAIN = "review/2026-11-28-42-rtk-gain-"
+
+
+def gain_file(tmp_path, content):
+    path = tmp_path / "rtk-gain.json"
+    path.write_text(content)
+    return str(path)
+
+
+def saved_gains(runs):
+    names = [name for name in saved_files(runs) if name.startswith(GAIN)]
+    return [json.loads(git("show", f"main:{name}", cwd=runs)) for name in names]
+
+
+def test_the_rtk_summary_is_saved_next_to_the_transcript(save, projects, runs, tmp_path):
+    transcript(projects, "abc")
+
+    result = save("--rtk-gain", gain_file(tmp_path, json.dumps({"summary": SUMMARY})))
+
+    assert result.returncode == 0, result.stderr
+    assert "review/2026-11-28-42-abc.jsonl" in saved_files(runs)
+    assert saved_gains(runs) == [{"summary": SUMMARY}]
+
+
+def test_only_the_known_numbers_of_the_rtk_summary_are_saved(save, projects, runs, tmp_path):
+    transcript(projects, "abc")
+    content = (
+        '{"history": ["cat secret"], "summary": {"total_commands": 3, "total_saved": "cat x",'
+        ' "total_input": true, "total_output": [1], "avg_savings_pct": NaN,'
+        ' "avg_time_ms": Infinity, "command": "ls", "extra": 7}}'
+    )
+
+    assert save("--rtk-gain", gain_file(tmp_path, content)).returncode == 0
+
+    assert saved_gains(runs) == [{"summary": {"total_commands": 3}}]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        "",
+        "not json",
+        "[1]",
+        '{"summary": [1]}',
+        '{"summary": {}}',
+        '{"summary": {"total_commands": "3"}}',
+        "[" * 100_000,
+        '{"summary": {"total_commands": ' + "9" * 10_000 + "}}",
+    ],
+    ids=["absent", "empty", "text", "list", "list-summary", "no-field", "string", "deep", "huge"],
+)
+def test_a_bad_rtk_summary_stops_nothing(save, projects, runs, tmp_path, content):
+    transcript(projects, "abc")
+    findings = tmp_path / "findings.json"
+    findings.write_text(json.dumps([["private key format", "handoff.md"]]))
+    path = str(tmp_path / "absent.json") if content is None else gain_file(tmp_path, content)
+
+    result = save("--findings", str(findings), "--rtk-gain", path)
+
+    assert result.returncode == 0, result.stderr
+    assert ("RTK summary not saved" in result.stderr) == (content is not None)
+    assert saved_gains(runs) == []
+    assert "review/2026-11-28-42-abc.jsonl" in saved_files(runs)
+    assert any(name.startswith("alerts/") for name in saved_files(runs))
+
+
+def test_the_rtk_summary_is_saved_even_when_the_transcript_is_missing(save, runs, tmp_path):
+    execution = tmp_path / "execution.json"
+    execution.write_text("[]")
+    gain = gain_file(tmp_path, json.dumps({"summary": SUMMARY}))
+
+    result = save("--execution-file", str(execution), "--rtk-gain", gain)
+
+    assert result.returncode == 1
+    assert "no transcript" in result.stderr
+    assert saved_gains(runs) == [{"summary": SUMMARY}]
