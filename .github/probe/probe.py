@@ -149,9 +149,23 @@ def prompt(setup):
 
 def blocks(messages):
     for message in messages:
-        content = (message.get("message") or {}).get("content")
+        inner = message.get("message")
+        content = inner.get("content") if isinstance(inner, dict) else None
         if isinstance(content, list):
             yield from content
+
+
+def reason(text):
+    """Name why a call failed, from fixed words only."""
+    lowered = text.lower()
+    for words, name in (
+        (("permission", "denied"), "denied by permission"),
+        (("device file", "would block"), "refused by the tool itself"),
+        (("does not exist", "no such file"), "no such file"),
+    ):
+        if any(word in lowered for word in words):
+            return name
+    return "other error"
 
 
 def classify(tool, text, failed):
@@ -163,7 +177,7 @@ def classify(tool, text, failed):
         )
         return "; ".join(line.removeprefix("PROBE ") for line in lines) or "unclear"
     if failed:
-        return f"{NOT_READABLE} (denied or error)"
+        return f"{NOT_READABLE} ({reason(text)})"
     if re.search(r"No (matches|files) found", text):
         return f"{NOT_READABLE} (nothing found)"
     if tool == "Glob":
