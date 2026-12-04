@@ -158,13 +158,13 @@ def test_no_job_shares_a_cache_with_the_agent():
     assert all(step["with"] == {"enable-cache": False} for step in setups)
 
 
-def test_no_workflow_holding_a_credential_restores_a_cache():
+def test_neither_ci_nor_a_workflow_holding_a_credential_restores_a_cache():
     # The agent job runs on the default branch's cache scope, which every workflow restores from.
     texts = {p.name: p.read_text() for p in (ROOT / ".github" / "workflows").glob("*.yml")}
     holders = [n for n, t in texts.items() if "secrets." in t or "id-token: write" in t]
 
     assert {"publish.yml", "review.yml", "prompt-review.yml"} <= set(holders)
-    for name in holders:
+    for name in ["ci.yml", *holders]:
         for job in jobs(name).values():
             for step in job.get("steps", []):
                 used = step.get("uses", "")

@@ -200,9 +200,9 @@ label.
 - **Transcripts:** saved under `implement/`, from a restored checkout.
 - **Limits:** the agent has a shell on its runner, so it could reach the deploy key of
   `assayer-runs` used later in that job; the maintainer's token is never there. It could
-  also write cache entries that other workflows restore, so no workflow that holds a
-  credential or publishes uses a cache (`tests/scripts/test_implement_workflows.py`); CI
-  still does. Both wait for the hardening of #89.
+  also write cache entries that other workflows restore, so neither CI nor any workflow that
+  holds a credential or publishes uses a cache (`tests/scripts/test_implement_workflows.py`).
+  The reach of the deploy key waits for the hardening of #89.
 - **Triggers next:** CI and the review task.
 - **Human re-enters:** the review findings (fixed by hand or by "Fix review") and merging.
   Tickets done by hand go on the same branch, and the maintainer closes them.
