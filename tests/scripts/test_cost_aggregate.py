@@ -167,7 +167,7 @@ def test_an_issue_with_more_than_one_implement_session_is_repeated():
 def test_an_implement_run_with_no_pull_request_is_listed():
     run = {"source": "factory", "task": "implement"}
     rows = [
-        row(1, run_id="7", **run),
+        row(1, run_id="7", issue=1, **run),
         row(2, run_id="8", **run),
         row(4, run_id="8", pull=3, **run),
         row(8, run_id="9", source="factory", task="review"),
@@ -188,3 +188,11 @@ def test_pull_requests_closed_without_merge_are_listed_with_what_they_cost():
     ((number, spent),) = cost_aggregate.closed_unmerged([row(5, pull=3), row(9, pull=4)], pulls)
 
     assert (number, spent.cost) == (3, 5)
+
+
+def test_a_run_whose_link_cannot_be_known_is_unknown_and_not_waste():
+    run = {"source": "factory", "task": "implement"}
+    rows = [row(1, run_id="7", **run), row(2, run_id="8", issue=1, **run)]
+
+    assert [run_id for run_id, _ in cost_aggregate.runs_without_pull(rows)] == ["8"]
+    assert [run_id for run_id, _ in cost_aggregate.runs_of_unknown_link(rows)] == ["7"]

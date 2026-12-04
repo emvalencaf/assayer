@@ -154,3 +154,23 @@ def test_a_dry_run_renders_the_page_and_pushes_nothing(tmp_path, monkeypatch):
     cost_collect.main()
 
     assert "API equivalent" in output.read_text()
+
+
+def test_runs_of_unknown_link_are_counted_apart_from_waste():
+    run = row(None, 5, source="factory", task="implement", run_id="77")
+
+    shown = text(cost_dashboard.render([run], GITHUB, NOW))
+
+    assert "Factory implement runs without a pull request: 0" in shown
+    assert "Factory implement runs with an unknown link: 1" in shown
+
+
+def test_issues_past_the_first_ones_stay_expandable():
+    issues = {str(n): issue(f"title {n}") for n in range(1, 21)}
+    rows = [row(f"s{n}", 1, "tdd", n * DOLLAR, skill_issues=[n]) for n in range(1, 21)]
+
+    page = cost_dashboard.render(rows, {"issues": issues}, NOW)
+
+    ranking = page.split("<h2>Most expensive issues</h2>")[1].split("<h2>")[0]
+    assert "5 more issues" in ranking
+    assert all(f"#{n} title {n}" in ranking for n in range(1, 21))

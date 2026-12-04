@@ -13,6 +13,7 @@ from datetime import datetime
 
 PAUSE_SECONDS = 5 * 60
 NANO = 1_000_000_000
+REPOSITORY = "emvalencaf/assayer"
 TOKEN_KINDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 # relative to an input token: they only divide a recorded amount, they never price one
 WEIGHTS = dict(zip(TOKEN_KINDS, (1.0, 5.0, 0.1, 1.25, 2.0), strict=True))
@@ -37,13 +38,33 @@ COMMAND_ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.DOTALL)
 GH_COMMAND = re.compile(r"\bgh\s+(issue|pr)\s+[a-z-]+\s+#?(\d+)")
 
 
+def parse_moment(stamp):
+    """The moment of an ISO 8601 stamp, as transcripts and GitHub write it; None for none."""
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")) if stamp else None
+
+
+def skill_name(skill):
+    """The name of a skill without its plugin; empty for no skill."""
+    return (skill or "").split(":")[-1]
+
+
+def new_row(**signals):
+    """A row of the stored schema; a signal not given is left empty."""
+    empty = dict.fromkeys(
+        "source session_id task run_id skill trigger command started_at ended_at "
+        "active_seconds cost_nanousd recorded_duration_ms".split()
+    )
+    lists = {name: [] for name in ("branches", "skill_issues", "issues", "prs", "edited")}
+    return empty | lists | {"segment": 0, "tokens": {}, "cost_incomplete": False} | signals
+
+
 def session_rows(
     session_id,
     records,
     *,
     subagents=(),
     roots=(),
-    repository="emvalencaf/assayer",
+    repository=REPOSITORY,
     source="local",
     task=None,
     run_id=None,
@@ -70,28 +91,24 @@ def session_rows(
     if not segments:
         return []
     rows = [
-        {
-            "source": source,
-            "session_id": session_id,
-            "segment": number,
-            "task": task,
-            "run_id": run_id,
-            "skill": s.skill,
-            "trigger": s.trigger,
-            "command": s.command,
-            "started_at": s.start,
-            "ended_at": s.end,
-            "active_seconds": round(s.active, 3),
-            "tokens": {},
-            "cost_nanousd": None,
-            "cost_incomplete": False,
-            "recorded_duration_ms": None,
-            "branches": s.branches,
-            "skill_issues": sorted(s.skill_issues),
-            "issues": sorted(s.issues),
-            "prs": sorted(s.prs),
-            "edited": sorted(s.edited),
-        }
+        new_row(
+            source=source,
+            session_id=session_id,
+            segment=number,
+            task=task,
+            run_id=run_id,
+            skill=s.skill,
+            trigger=s.trigger,
+            command=s.command,
+            started_at=s.start,
+            ended_at=s.end,
+            active_seconds=round(s.active, 3),
+            branches=s.branches,
+            skill_issues=sorted(s.skill_issues),
+            issues=sorted(s.issues),
+            prs=sorted(s.prs),
+            edited=sorted(s.edited),
+        )
         for number, s in enumerate(segments)
     ]
     usage = [reader.usage_of(s) for s in segments]
@@ -113,7 +130,7 @@ def _weight(kinds):
     return sum(WEIGHTS[kind] * kinds.get(kind, 0) for kind in TOKEN_KINDS)
 
 
-def _split(total, shares):
+def _split_integer(total, shares):
     """Split an integer by shares so that the parts add up to it (largest remainder)."""
     whole = sum(shares)
     if not whole:
@@ -167,13 +184,13 @@ def _apportion(rows, usage, recorded):
                 amounts[index] += totals["cost"] * part / sum(weights)
         for kind in TOKEN_KINDS:
             counts = [kinds.get(kind, 0) for kinds in mine]
-            parts = _split(totals[kind], counts if sum(counts) else weights)
+            parts = _split_integer(totals[kind], counts if sum(counts) else weights)
             for row, part in zip(rows, parts, strict=True):
                 tokens = row["tokens"].setdefault(model, dict.fromkeys(TOKEN_KINDS, 0))
                 tokens[kind] = part
     if not sum(amounts):
         amounts = overall
-    for row, cost in zip(rows, _split(recorded["cost"], amounts), strict=True):
+    for row, cost in zip(rows, _split_integer(recorded["cost"], amounts), strict=True):
         row["cost_nanousd"] = cost
     rows[0]["recorded_duration_ms"] = recorded["duration"]
 
@@ -193,6 +210,8 @@ class _Reader:
         self.repository = repository
         self.link = re.compile(rf"github\.com/{re.escape(repository)}/(issues|pull)/(\d+)")
         self.segments = [_Segment()]
+        # the command the maintainer typed, until their next message
+        self.command = None
         self.messages = {}
         self.tool_segment = {}
         self.unrecorded = False
@@ -226,19 +245,22 @@ class _Reader:
                 text = content if isinstance(content, str) else _text(blocks)
                 meta = record.get("isMeta") or "toolUseResult" in record
                 named = None if meta else COMMAND_NAME.search(text)
+                human = not meta and _from_maintainer(record)
+                if human:
+                    self.command = None
                 if named and text.lstrip().startswith("<command-"):
                     name = named.group(1).strip()
                     if name not in BUILTIN_COMMANDS and NAME.fullmatch(name):
                         args = COMMAND_ARGS.search(text)
+                        self.command = name
                         segment = self.open(name, "user", name, args and args.group(1))
-                human = not meta and _from_maintainer(record)
                 if human and not named:
                     self.mentions(segment, text)
                     segment.issues.update(map(int, re.findall(r"(?<![\w&])#(\d+)\b", text)))
                 waiting = human or any(b.get("tool_use_id") in asked for b in blocks)
             stamp = record.get("timestamp")
             if stamp:
-                moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                moment = parse_moment(stamp)
                 segment.start = segment.start or stamp
                 segment.end = stamp
                 if previous and not waiting:
@@ -259,8 +281,7 @@ class _Reader:
                     given = block.get("input") or {}
                     skill = str(given.get("skill", "")).lstrip("/")
                     if block.get("name") == "Skill" and NAME.fullmatch(skill):
-                        command = self.segments[-1].command
-                        self.open(skill, "model", command, given.get("args"))
+                        self.open(skill, "model", self.command, given.get("args"))
 
     def read_subagents(self, subagents):
         """Give each subagent's usage and signals to the segment that started it."""

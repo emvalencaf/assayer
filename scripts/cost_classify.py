@@ -5,7 +5,12 @@ back, so a changed rule reclassifies the whole history.
 """
 
 import re
-from datetime import datetime
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from cost_rows import parse_moment, skill_name
 
 UNCLASSIFIED = "unclassified"
 FIX = "fix after review"
@@ -70,27 +75,19 @@ def classify(rows, github):
     return found
 
 
-def _name(skill):
-    return (skill or "").split(":")[-1]
-
-
-def parse_moment(stamp):
-    return datetime.fromisoformat(stamp.replace("Z", "+00:00")) if stamp else None
-
-
 def _is_nested(row):
     """Whether the row is a skill called inside a skill that has a phase (a heuristic)."""
     return (
         row["source"] == "local"
         and row["trigger"] == "model"
-        and _name(row["command"]) in SKILL_PHASES
-        and _name(row["command"]) != _name(row["skill"])
+        and skill_name(row["command"]) in SKILL_PHASES
+        and skill_name(row["command"]) != skill_name(row["skill"])
     )
 
 
 def _classified(row, openers, github):
     nested = _is_nested(row)
-    signal = _name(row["command"] if nested else row["skill"])
+    signal = skill_name(row["command"] if nested else row["skill"])
     skill_issues = list(row["skill_issues"])
     if nested:
         # the skill that is still running was given its issue when the maintainer called it
@@ -104,7 +101,7 @@ def _classified(row, openers, github):
     branches = _branches(row, github)
     pulls = github.get("pulls", {})
     number = next(filter(None, (_branch_pull(b, row, pulls) for b in branches)), None)
-    issue = _issue(skill_issues, branches, number, github)
+    issue = _linked_issue(skill_issues, branches, number, github)
     if number is None and issue is not None:
         number = _closing_pull(issue, pulls)
     ready = ready_at(github.get("issues", {}).get(str(issue)))
@@ -138,10 +135,23 @@ def _classified(row, openers, github):
 
 
 def _branches(row, github):
-    """The work branches of the row; a run's own branch when the transcript names none."""
+    """The work branches of the row, else of its run, else of the spec an implement run took."""
     run = github.get("runs", {}).get(str(row["run_id"]), {})
     found = row["branches"] or [run.get("head_branch")]
-    return [branch for branch in found if branch and branch not in TRUNKS]
+    work = [branch for branch in found if branch and branch not in TRUNKS]
+    if work or row["source"] != "factory" or row["task"] != "implement":
+        return work
+    spec = _titled_issue(run, github.get("issues", {}))
+    return [f"feat/factory-spec-{spec}"] if spec else []
+
+
+def _titled_issue(run, issues):
+    """The only issue with the title of a run an issue event started; None otherwise."""
+    title = run.get("display_title")
+    if run.get("event") != "issues" or not title:
+        return None
+    found = [number for number, issue in issues.items() if issue.get("title") == title]
+    return found[0] if len(found) == 1 else None
 
 
 def _ended(pull):
@@ -169,7 +179,7 @@ def _closing_pull(issue, pulls):
     return max(closing)[1] if closing else None
 
 
-def _issue(skill_issues, branches, number, github):
+def _linked_issue(skill_issues, branches, number, github):
     """The issue named by the strongest signal present; None when there is none or no one."""
     issues = github.get("issues", {})
     pull = github.get("pulls", {}).get(str(number), {})
@@ -268,7 +278,8 @@ def _mark_fixes(rows, github):
         elif row["phase"] == "delivery":
             for key in keys:
                 windows.pop(key, None)
-        else:
+        # going back to plan is rework, not a fix of what the review found
+        elif not row["rework"]:
             window = next((windows[key] for key in keys if key in windows), None)
             if window:
                 window["fixed"] = True

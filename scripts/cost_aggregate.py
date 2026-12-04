@@ -11,7 +11,8 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from cost_classify import TRUNKS, parse_moment, ready_at
+from cost_classify import TRUNKS, ready_at
+from cost_rows import parse_moment, skill_name
 
 STAGES = ("created to ready", "ready to pull request opened", "pull request opened to merged")
 
@@ -156,7 +157,7 @@ def stage_days(rows, github):
 def _implements(row):
     if row["source"] == "factory":
         return row["task"] == "implement"
-    return (row["skill"] or "").split(":")[-1] == "implement"
+    return skill_name(row["skill"]) == "implement"
 
 
 def repeated_implements(rows):
@@ -170,14 +171,24 @@ def repeated_implements(rows):
     return found
 
 
-def runs_without_pull(rows):
-    """``(run id, Total)`` of the factory implement runs linked to no pull request."""
+def _unpulled_runs(rows, linked):
     factory = (row for row in rows if row["source"] == "factory" and row["task"] == "implement")
     return [
         (run_id, total(own))
         for run_id, own in sorted(_grouped(factory, lambda row: row["run_id"]).items())
         if not any(row["pull"] for row in own)
+        and any(row["issue"] is not None for row in own) is linked
     ]
+
+
+def runs_without_pull(rows):
+    """``(run id, Total)`` of the implement runs of a known issue with no pull request."""
+    return _unpulled_runs(rows, linked=True)
+
+
+def runs_of_unknown_link(rows):
+    """``(run id, Total)`` of the implement runs whose issue and pull request are unknown."""
+    return _unpulled_runs(rows, linked=False)
 
 
 def closed_unmerged(rows, pulls):

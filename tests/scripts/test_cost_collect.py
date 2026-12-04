@@ -220,3 +220,89 @@ def test_github_data_keeps_dates_and_numbers_and_no_text_of_pull_requests():
     assert (pull["closes"], pull["refs"], pull["files"]) == ([5], [3, 4], ["src/a.py"])
     assert "secret" not in json.dumps(data)
     assert data["runs"]["1"]["run_started_at"] == "2030-01-02T00:00:00Z"
+
+
+def test_a_session_saved_under_two_runs_is_read_once(tmp_path):
+    session = "11111111-2222-3333-4444-555555555555"
+    write_session(tmp_path / "review" / f"2030-01-02-42-{session}.jsonl", "/r")
+    write_session(tmp_path / "review" / f"2030-01-03-43-{session}.jsonl", "/r", replies=2)
+
+    (row,) = cost_collect.factory_rows(tmp_path)
+
+    assert (row["run_id"], row["tokens"]["m"]["output"]) == ("43", 10)
+    assert cost_collect.covered_runs(tmp_path, [row]) == {"42", "43"}
+
+
+def test_corrupt_transcript_lines_are_counted_but_not_one_still_being_written(tmp_path):
+    path = tmp_path / "t.jsonl"
+    path.write_text('{"a": "x\u2028y"}\nbroken\n[1]\n\n{"b": 1}\n{"half', encoding="utf-8")
+    corrupt = {}
+
+    records = cost_collect.read_records(path, corrupt)
+
+    assert records == [{"a": "x\u2028y"}, {"b": 1}]
+    assert corrupt == {path: 2}
+
+
+def test_only_the_corrupt_lines_of_the_project_are_reported(tmp_path):
+    for name, cwd in (("mine", "/w/proj"), ("other", "/w/else")):
+        path = tmp_path / "p" / f"{name}.jsonl"
+        write_session(path, cwd)
+        path.write_text(path.read_text() + "broken\n")
+    corrupt = {}
+
+    cost_collect.local_rows(tmp_path, ["/w/proj"], corrupt=corrupt)
+
+    assert corrupt == {tmp_path / "p" / "mine.jsonl": 1}
+
+
+@pytest.mark.parametrize("content", ["{broken", "[]", '{"cleanupPeriodDays": "soon"}'])
+def test_a_corrupt_settings_file_is_warned_about(tmp_path, capsys, content):
+    settings = tmp_path / "settings.json"
+    settings.write_text(content)
+
+    assert cost_collect.retention_days(settings) == 30
+    assert "warning" in capsys.readouterr().err
+
+
+def test_no_settings_file_or_no_retention_in_it_is_silent(tmp_path, capsys):
+    settings = tmp_path / "settings.json"
+    assert cost_collect.retention_days(settings) == 30
+    settings.write_text("{}")
+    assert cost_collect.retention_days(settings) == 30
+    settings.write_text('{"cleanupPeriodDays": 9}')
+    assert cost_collect.retention_days(settings) == 9
+    assert capsys.readouterr().err == ""
+
+
+def test_nested_lists_are_read_to_their_last_page():
+    def page(names, cursor=None):
+        info = {"hasNextPage": cursor is not None, "endCursor": cursor}
+        return {"pageInfo": info, "nodes": [{"name": name} for name in names]}
+
+    node = {"id": "I1", "labels": page(["a"], "c1"), "timelineItems": page([])}
+    pages = {"c1": page(["b"], "c2"), "c2": page(["c"])}
+    asked = []
+
+    def follow(kind, node_id, field, after):
+        asked.append((kind, node_id, field, after))
+        return pages[after]
+
+    found = cost_collect.complete_node(node, "issues", follow)
+
+    assert [item["name"] for item in found["labels"]["nodes"]] == ["a", "b", "c"]
+    assert asked == [("issues", "I1", "labels", "c1"), ("issues", "I1", "labels", "c2")]
+
+
+def test_every_nested_list_asks_for_its_page_information():
+    for kind, query in (("issues", cost_collect._ISSUES), ("pullRequests", cost_collect._PULLS)):
+        # gh paginates on the first page information of the answer: the outer one
+        assert query.count("pageInfo") == 1 + len(cost_collect.NESTED[kind])
+
+
+def test_the_title_of_a_run_is_kept():
+    runs = [run(1) | {"display_title": "Add a thing"}]
+
+    data = cost_collect.github_data(lambda kind: [], runs)
+
+    assert data["runs"]["1"]["display_title"] == "Add a thing"

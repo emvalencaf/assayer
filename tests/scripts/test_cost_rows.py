@@ -212,3 +212,27 @@ def test_subagent_usage_stays_in_the_segment_that_started_it_once():
 
 def test_a_session_with_no_activity_makes_no_row():
     assert rows_of(Transcript().cost(0.0)) == []
+
+
+def test_the_next_maintainer_message_ends_the_command():
+    transcript = (
+        Transcript()
+        .command(0, "implement", "#12")
+        .reply(1, tools=[("a", "Agent", {})])
+        .result(2, "a")
+        # a hook or the system writes these, not the maintainer
+        .add("user", 3, message={"content": "injected"}, isMeta=True)
+        .add("user", 4, message={"content": "injected"}, origin={"kind": "task-notification"})
+        .reply(5, tools=[("t", "Skill", {"skill": "tdd"})])
+        .prompt(6, "now something unrelated")
+        .reply(7, tools=[("u", "Skill", {"skill": "code-review"})])
+        .reply(8)
+    )
+
+    rows = rows_of(transcript)
+
+    assert [(r["skill"], r["command"]) for r in rows] == [
+        ("implement", "implement"),
+        ("tdd", "implement"),
+        ("code-review", None),
+    ]
