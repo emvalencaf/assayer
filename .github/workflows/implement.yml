@@ -1,7 +1,8 @@
 name: Implement
 
-# The launcher of the factory's implement task (docs/software-factory.md). Why it lives on
-# master and calls development: docs/adr/0002-factory-launcher-on-the-default-branch.md
+# The launcher of the factory's implement Task. It lives on master because GitHub runs the
+# workflows of the default branch for issue events, and calls the foundry at a pinned tag.
+# The tag after @ and foundry-ref must be the same.
 on:
   issues:
     types: [labeled]
@@ -16,5 +17,15 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
-    uses: emvalencaf/assayer/.github/workflows/implement-run.yml@development
-    secrets: inherit
+    uses: emvalencaf/software-foundry-workflows/.github/workflows/implement-run.yml@v1
+    with:
+      foundry-ref: v1
+      factory-bot: assayer-factory[bot]
+      factory-app-client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+      check-command: "uvx ruff check . && uvx ruff format --check . && uv run --extra all --group dev pytest"
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_RUNS_DEPLOY_KEY: ${{ secrets.FACTORY_RUNS_DEPLOY_KEY }}
+      FACTORY_RUNS_TRANSCRIPT_KEY: ${{ secrets.FACTORY_RUNS_TRANSCRIPT_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      FOUNDRY_READ_TOKEN: ${{ secrets.FOUNDRY_READ_TOKEN }}

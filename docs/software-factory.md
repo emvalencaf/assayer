@@ -5,6 +5,11 @@ protection of `master` and `development`, the comment lint, the draft pull reque
 the review task, the implement task with the labels that start it, the documentation task
 and the fix review task.
 
+> **Moved.** The Tasks of the factory (workflows, scripts, prompts, skills and the transcript
+> action) live in the private `emvalencaf/software-foundry`; this repository keeps the
+> callers in `.github/workflows/`, which pin a tag of it, and its own Check. The design below
+> is kept as it was written here, and the foundry's copy is the one that is maintained.
+
 ## Services
 
 | Slot | Product |
