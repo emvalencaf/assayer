@@ -13,29 +13,9 @@ permissions:
 
 jobs:
   close:
-    name: Close the delivered issues
-    if: >-
-      github.event.pull_request.merged &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.pull_request.user.login == github.repository_owner ||
-      github.event.pull_request.user.login == 'assayer-factory[bot]') &&
-      startsWith(github.event.pull_request.head.ref, 'feat/factory-spec-')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: development
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: false
-      - name: Close the tickets and the spec
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          uv run --no-project scripts/factory_close.py --repo "$GITHUB_REPOSITORY" \
-            --pr "$NUMBER" --branch "$BRANCH"
+    uses: emvalencaf/software-foundry-workflows/.github/workflows/implement-close.yml@v1
+    with:
+      foundry-ref: v1
+      factory-bot: assayer-factory[bot]
+    secrets:
+      FOUNDRY_READ_TOKEN: ${{ secrets.FOUNDRY_READ_TOKEN }}

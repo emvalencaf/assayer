@@ -1,8 +1,7 @@
 name: Fix review
 
-# The factory's fix review task (docs/software-factory.md): admission, the session, and the
-# end of it. There is no launcher on master:
-# docs/adr/0006-fix-review-runs-from-the-pull-request-without-a-launcher.md
+# The factory's fix review Task is the foundry's. It runs from the pull request, with no
+# launcher on master. The tag after @ and foundry-ref must be the same.
 on:
   pull_request:
     types: [labeled]
@@ -10,91 +9,20 @@ on:
 permissions: {}
 
 jobs:
-  start:
-    name: Admission
-    # a fork's run holds a read-only token, so it could not even take the label off
-    if: >-
-      github.event.label.name == 'ai-sdlc:fix-review' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      admitted: ${{ steps.admit.outputs.admitted }}
-      spec: ${{ steps.admit.outputs.spec }}
-      attempt: ${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: development
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: false
-      - name: Admit the pull request
-        id: admit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          SENDER: ${{ github.event.sender.login }}
-          ACTOR: ${{ github.actor }}
-          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-        run: |
-          uv run --no-project scripts/factory_admit.py admit-fix \
-            --repo "$GITHUB_REPOSITORY" --number "$NUMBER" --owner "$GITHUB_REPOSITORY_OWNER" \
-            --sender "$SENDER" --actor "$ACTOR" --triggering-actor "$TRIGGERING_ACTOR"
-
-  session:
-    name: Session
-    needs: start
-    # a re-run of the failed jobs keeps the outputs of an earlier admission, whose place in
-    # the queue is gone
-    if: >-
-      needs.start.outputs.admitted == 'true' &&
-      needs.start.outputs.attempt == github.run_attempt
-    # the group of implement-run.yml: one queue, so the two never write a branch at once
-    concurrency:
-      group: factory-implement
-      cancel-in-progress: false
+  fix-review:
     permissions:
       actions: read
       contents: read
       issues: write
       pull-requests: write
-    uses: ./.github/workflows/fix-review-session.yml
+    uses: emvalencaf/software-foundry-workflows/.github/workflows/fix-review.yml@v1
     with:
-      spec: ${{ needs.start.outputs.spec }}
-    secrets: inherit
-
-  finish:
-    name: End of the run
-    needs: [start, session]
-    if: always() && needs.start.outputs.admitted == 'true'
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: development
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: false
-      - name: Free the pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          SPEC: ${{ needs.start.outputs.spec }}
-          RESULT: ${{ needs.session.result }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          uv run --no-project scripts/factory_admit.py finish-fix \
-            --repo "$GITHUB_REPOSITORY" --number "$NUMBER" --spec "$SPEC" \
-            --owner "$GITHUB_REPOSITORY_OWNER" --result "$RESULT" --run-url "$RUN_URL"
+      foundry-ref: v1
+      factory-bot: assayer-factory[bot]
+      factory-app-client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_RUNS_DEPLOY_KEY: ${{ secrets.FACTORY_RUNS_DEPLOY_KEY }}
+      FACTORY_RUNS_TRANSCRIPT_KEY: ${{ secrets.FACTORY_RUNS_TRANSCRIPT_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      FOUNDRY_READ_TOKEN: ${{ secrets.FOUNDRY_READ_TOKEN }}

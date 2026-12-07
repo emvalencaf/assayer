@@ -1,8 +1,7 @@
 name: Document release
 
-# The documentation task of docs/software-factory.md. Informative: not a required check.
-# The agent and the push are separate jobs:
-# docs/adr/0003-factory-agent-never-shares-a-job-with-the-maintainers-token.md
+# The Task is the foundry's (emvalencaf/software-foundry); this file is its trigger and values.
+# Informative: not a required check. The tag after @ and foundry-ref must be the same.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review]
@@ -12,191 +11,20 @@ permissions:
   contents: read
   pull-requests: read
 
-env:
-  BASE: ${{ github.event.pull_request.base.sha }}
-  HEAD: ${{ github.event.pull_request.head.sha }}
-  HEAD_REF: ${{ github.event.pull_request.head.ref }}
-
 jobs:
-  agent:
-    name: Documentation agent
-    # Only the maintainer's actions on ready pull requests from branches of this repository.
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner &&
-      !github.event.pull_request.draft && startsWith(github.head_ref, 'chore/release-')
-    concurrency:
-      group: document-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    outputs:
-      publish: ${{ steps.pack.outputs.publish }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: false
-
-      - name: Check that the pull request prepares a release
-        id: scope
-        run: |
-          uv run --no-project scripts/document_task.py scope \
-            --base "$BASE" --head "$HEAD" --head-ref "$HEAD_REF"
-
-      - name: Keep the scripts
-        if: steps.scope.outputs.release == 'true'
-        run: |
-          mkdir -p "$RUNNER_TEMP/factory"
-          git archive "$HEAD" scripts .agents/skills/validate | tar -x -C "$RUNNER_TEMP/factory"
-
-      - name: Load the prompt from the stable branch
-        id: prompt
-        if: steps.scope.outputs.release == 'true'
-        env:
-          NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          uv run --no-project scripts/load_prompt.py --prompt document \
-            --first-line "Document the release prepared by pull request #$NUMBER of this repository."
-
-      # the public id of the App's bot, for the author of the commits: no key is needed
-      - name: Look up the App's bot
-        id: bot
-        if: steps.scope.outputs.release == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          id=$(gh api "users/assayer-factory%5Bbot%5D" --jq .id)
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare what the agent reads
-        if: steps.scope.outputs.release == 'true'
-        run: |
-          uv run --no-project scripts/document_task.py inputs --head "$HEAD" --out .release
-
-      - name: Document
-        id: agent
-        if: steps.scope.outputs.release == 'true'
-        timeout-minutes: 15
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          show_full_output: false
-          # No shell and no network, and writes only to what may be published.
-          claude_args: |
-            --model sonnet
-            --permission-mode default
-            --tools Read,Grep,Glob,Write,Edit
-            --allowedTools "Edit(./.wiki/**),Edit(./README.md)"
-            --disallowedTools "Read(//proc/**),Read(./.git/**),Edit(./.git/**)"
-            --strict-mcp-config
-          prompt: ${{ steps.prompt.outputs.prompt }}
-
-      - name: Validate the wiki
-        id: validate
-        if: steps.agent.outcome == 'success'
-        run: |
-          uv run --no-project \
-            "$RUNNER_TEMP/factory/.agents/skills/validate/scripts/okf_validate.py" .wiki --strict
-
-      - name: Check, commit and pack what may be published
-        id: pack
-        if: steps.agent.outcome == 'success'
-        env:
-          BOT_ID: ${{ steps.bot.outputs.id }}
-        run: |
-          uv run --no-project "$RUNNER_TEMP/factory/scripts/document_task.py" pack \
-            --head "$HEAD" --head-ref "$HEAD_REF" --package "$RUNNER_TEMP/package" \
-            --findings "$RUNNER_TEMP/findings.json" \
-            --author-name "assayer-factory[bot]" \
-            --author-email "${BOT_ID}+assayer-factory[bot]@users.noreply.github.com"
-
-      - name: Hand the package over
-        if: steps.pack.outputs.publish == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: document-package
-          path: ${{ runner.temp }}/package
-          retention-days: 14
-
-      - name: Restore the checkout
-        if: always() && steps.agent.outcome != 'skipped'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-
-      - name: Save the transcript
-        if: always() && steps.agent.outcome != 'skipped'
-        uses: ./.github/actions/save-transcript
-        with:
-          task: document
-          execution-file: ${{ runner.temp }}/claude-execution-output.json
-          deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
-          findings: ${{ runner.temp }}/findings.json
-
-  publish:
-    name: Documentation publish
-    needs: agent
-    if: needs.agent.outputs.publish == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: false
-
-      - name: Fetch the package
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: document-package
-          path: ${{ runner.temp }}/package
-
-      - name: Check the package again
-        id: check
-        run: |
-          uv run --no-project scripts/document_task.py unpack --head "$HEAD" \
-            --package "$RUNNER_TEMP/package" --findings "$RUNNER_TEMP/second-findings.json"
-
-      # runs whether or not there is a finding, so that the log does not tell
-      - name: Record what the check found
-        if: always() && steps.check.outcome != 'skipped'
-        uses: ./.github/actions/save-transcript
-        with:
-          task: document
-          execution-file: ${{ runner.temp }}/no-agent-in-this-job
-          deploy-key: ${{ secrets.ASSAYER_RUNS_DEPLOY_KEY }}
-          findings: ${{ runner.temp }}/second-findings.json
-
-      - name: Create the App's token
-        id: app
-        if: steps.check.outputs.publish == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
-          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      # the App's token, so that the push starts CI
-      - name: Push to the release branch
-        id: push
-        if: steps.check.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          COMMIT: ${{ steps.check.outputs.commit }}
-        run: |
-          uv run --no-project scripts/document_task.py push --commit "$COMMIT" --branch "$HEAD_REF"
+  document:
+    uses: emvalencaf/software-foundry-workflows/.github/workflows/document.yml@v1
+    with:
+      foundry-ref: v1
+      factory-bot: assayer-factory[bot]
+      factory-app-client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+      release-branch: 'chore/release-(\d+\.\d+\.\d+)'
+      release-files: pyproject.toml,uv.lock,CHANGELOG.md,README.md
+      release-folders: .wiki/
+      validate-script: .agents/skills/validate/scripts/okf_validate.py
+      validate-args: ".wiki --strict"
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      FACTORY_RUNS_DEPLOY_KEY: ${{ secrets.FACTORY_RUNS_DEPLOY_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      FOUNDRY_READ_TOKEN: ${{ secrets.FOUNDRY_READ_TOKEN }}
