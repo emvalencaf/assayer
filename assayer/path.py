@@ -28,3 +28,5 @@ def resolve(value: Any, path: str) -> Any:
         else:
             return None
     return value
+
+# Foundry end-to-end test (throwaway, do not merge).
